@@ -5,9 +5,9 @@ with headless Chrome/Edge.
     python analysis/diagrams.py
 """
 from pathlib import Path
+import math
 import shutil
 import subprocess
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 FIG = ROOT / "figures"
@@ -87,9 +87,13 @@ def architecture():
     s.box(20, 188, 270, 118, "ours", "CarbonSignal",
           ["one random week of 2020 per seed", "actual grid CI(t) in gCO₂/kWh", "on-site solar S(t) = cf(t) · PV_peak",
            "forecast ĈI = CI·(1+ε),  Ŝ = S·(1+ε)", "ε ~ N(0, σ),  σ = 0 … 0.3"])
-    s.box(20, 330, 270, 118, "ours", "WorkloadGenerator",
-          ["Poisson arrivals over 7 days", "≈ 4,900 jobs at 50 % load", "cores 1/2/4/8, runtime 15 min – 12 h",
-           "60 % deferrable: deadline + 12 h slack", "40 % urgent: must start within 15 min"])
+    import pandas as pd
+    trace_jobs = len(pd.read_csv(ROOT / "data" / "processed" / "alibaba2018_jobs.csv"))
+    per_week = pd.read_csv(ROOT / "results" / "e1_main.csv").jobs.mean()
+    s.box(20, 330, 270, 118, "ours", "TraceWorkload (real jobs)",
+          ["Alibaba 2018 production cluster trace", f"{trace_jobs:,} jobs, 7 days (5 min – 24 h)",
+           f"random sample → 50 % load (≈ {round(per_week, -2):,.0f})", "real arrival, runtime and cores",
+           "60 % deferrable (+12 h slack), 40 % urgent"])
     s.box(20, 472, 270, 104, "plain", "Config (one per run)",
           ["region · policy · seed", "slack · forecast σ · load · PV size", "10 hosts, 140–350 W, PUE 1.2"])
 
@@ -158,7 +162,8 @@ def architecture():
     s.text(36, 640, "ExperimentRunner", 13.5, "bold")
     s.text(36, 657, "(Java, parallel)", 11, color=MUTED, italic=True)
     s.text(200, 638, "E1 main: 4 regions × 4 policies × 10 seeds   ·   E2 slack 2–24 h   ·   E3 forecast error σ 0–0.3", 12)
-    s.text(200, 656, "E4 load 30–85 %   ·   E5 on-site PV 0–100 %   →   1,180 runs, each a fresh Config + CloudSimPlus instance", 12)
+    runs = sum(len(pd.read_csv(ROOT / "results" / f"{f}.csv")) for f in ["e1_main", "e2_slack", "e3_forecast", "e4_load", "e5_pv"])
+    s.text(200, 656, f"E4 load 30–85 %   ·   E5 on-site PV 0–100 %   →   {runs:,} runs, each a fresh Config + CloudSimPlus instance", 12)
     return s
 
 
@@ -206,77 +211,116 @@ def sequence():
     return s
 
 
-# ------------------------------------------------------------------ 3. how RECAS chooses (illustrative)
-def recas_example():
-    """Small worked example with made-up numbers: 24 one-hour slots, PV 1.75 kW peak."""
-    hrs = np.arange(24)
-    ci = 330 - 190 * np.clip(np.sin(np.pi * (hrs + 0.5 - 6) / 13), 0, None) + 50 * np.exp(-((hrs + 0.5 - 19.5) ** 2) / 4)
-    solar = 3.0 * np.clip(np.sin(np.pi * (hrs + 0.5 - 6) / 13), 0, None)
-    planned = 1.6 + 1.7 * np.exp(-((hrs + 0.5 - 11.5) ** 2) / 3)       # kW already promised around noon
-    job_kw, a, L, d = 0.6, 6, 3, 24
-    def marginal(s):
-        return sum((max(0, planned[k] + job_kw - solar[k]) - max(0, planned[k] - solar[k])) * ci[k] for k in range(s, s + L))
-    starts = range(a, d - L + 1)
-    cost = np.array([marginal(s) for s in starts])
-    greedy = a + int(np.argmin([ci[s:s + L].sum() for s in starts]))
-    recas = a + int(np.argmin(cost))
+# ------------------------------------------------------------------ 3. how RECAS chooses (one real job)
+def recas_example(region="CA"):
+    """One real decision of the RECAS run in results/examples: the job's forecast CI, the calendar
+    RECAS had when the job arrived, the solar forecast, and the marginal carbon of every start."""
+    import sys
+    import pandas as pd
+    sys.path.insert(0, str(ROOT / "analysis"))
+    import validate as V
 
-    W, H = 1000, 430
+    ex = ROOT / "results" / "examples"
+    jobs = pd.read_csv(ex / f"jobs_{region}_RECAS.csv").sort_values("id")
+    hourly = pd.read_csv(ex / f"hourly_{region}_RECAS.csv")
+    greedy_start = pd.read_csv(ex / f"jobs_{region}_GRID_GREEDY.csv").set_index("id").planned_start_s
+    pick = {}
+
+    def inspect(r, planned, costs):
+        if pick or r.cores < 8 or r.arrival_s < 86400:
+            return
+        finite = [(s, c) for s, c in costs if c < float("inf")]
+        if len(finite) < 10:
+            return
+        s_rec, c_rec = min(finite, key=lambda x: x[1])
+        g = greedy_start[r.id]
+        c_g = dict(costs).get(g, float("inf"))
+        if abs(g - s_rec) >= 5400 and V.solar_of(hourly, s_rec) > 0.3 and c_g < float("inf") and c_g > 3 * c_rec + 1:
+            pick.update(job=r, planned=planned, costs=costs, greedy=g, recas=s_rec)
+
+    V.recas_plan(jobs, hourly, inspect)
+    r, planned, costs, g_s, r_s = pick["job"], pick["planned"], pick["costs"], pick["greedy"], pick["recas"]
+    a, dline, dur = r.arrival_s, r.deadline_s, r.duration_s
+    t0 = math.floor(a / V.SLOT) * V.SLOT
+    t1 = math.ceil(dline / V.SLOT) * V.SLOT
+    slots = list(range(int(t0 // V.SLOT), int(t1 // V.SLOT)))
+
+    W, H = 1000, 478
     s = Svg(W, H)
-    ml, mr = 90, 20
-    X = lambda h: ml + h * (W - ml - mr) / 24
-    bw = (W - ml - mr) / 24
+    ml, mr = 96, 20
+    X = lambda t: ml + (t - t0) * (W - ml - mr) / (t1 - t0)
+    bw = V.SLOT * (W - ml - mr) / (t1 - t0)
+    ph = 86
 
-    # panel 1: CI
-    top, ph = 30, 90
-    s.text(ml, top - 10, "(1) forecast grid CI, gCO₂/kWh", 12, "bold")
-    for k in hrs:
-        hgt = ci[k] / 400 * ph
-        s.add(f'<rect x="{X(k)+1:.1f}" y="{top+ph-hgt:.1f}" width="{bw-2:.1f}" height="{hgt:.1f}" fill="{DIRTY if ci[k] > 250 else CLEAN}" opacity="0.75"/>')
-    s.add(f'<rect x="{X(greedy):.1f}" y="{top-2}" width="{L*bw:.1f}" height="{ph+4}" fill="none" stroke="{SUN}" stroke-width="2.2" stroke-dasharray="6 3"/>')
-    s.text(X(greedy) + L * bw / 2, top + ph + 16, "grid-greedy picks the lowest CI", 11, anchor="middle", color="#9a6a00")
+    # panel 1: forecast CI per slot
+    top = 44
+    ci_vals = [V.ci_of(hourly, k * V.SLOT + V.SLOT / 2) for k in slots]
+    cmax = max(ci_vals) * 1.1
+    lo, hi = min(ci_vals), max(ci_vals)
+    s.text(ml, top - 12, f"(1) grid carbon intensity forecast (max {hi:.0f}, min {lo:.0f} gCO₂/kWh)", 12, "bold")
+    for k, v in zip(slots, ci_vals):
+        hgt = v / cmax * ph
+        col = CLEAN if v < (lo + hi) / 2 else DIRTY
+        s.add(f'<rect x="{X(k*V.SLOT)+0.5:.1f}" y="{top+ph-hgt:.1f}" width="{bw-1:.1f}" height="{hgt:.1f}" fill="{col}" opacity="0.75"/>')
+    s.add(f'<rect x="{X(g_s):.1f}" y="{top-3}" width="{X(g_s+dur)-X(g_s):.1f}" height="{ph+6}" fill="none" stroke="{SUN}" stroke-width="2.2" stroke-dasharray="6 3"/>')
+    s.text(X(g_s + dur) + 6, top + 14, "grid-greedy: lowest CI", 11, color="#9a6a00")
 
-    # panel 2: power vs solar
-    top2 = 170
-    s.text(ml, top2 - 10, "(2) planned facility power (grey) vs on-site solar forecast (yellow), kW", 12, "bold")
-    sc = ph / 3.2
-    pts_s = " ".join(f"{X(k)+bw/2:.1f},{top2+ph-solar[k]*sc:.1f}" for k in hrs)
-    for k in hrs:
-        hgt = planned[k] * sc
-        s.add(f'<rect x="{X(k)+1:.1f}" y="{top2+ph-hgt:.1f}" width="{bw-2:.1f}" height="{hgt:.1f}" fill="#c9cecb"/>')
-        spare = max(0, solar[k] - planned[k])
-        if spare > 0:
-            s.add(f'<rect x="{X(k)+1:.1f}" y="{top2+ph-solar[k]*sc:.1f}" width="{bw-2:.1f}" height="{spare*sc:.1f}" fill="{SUN}" opacity="0.35"/>')
-    s.add(f'<polyline points="{pts_s}" fill="none" stroke="{SUN}" stroke-width="2.4"/>')
-    s.text(X(16.2), top2 + 22, "unused solar = free, carbon-free energy", 11, color="#9a6a00")
-    s.text(X(10.2), top2 + 22, "noon solar already used", 11, anchor="middle", color=MUTED)
+    # panel 2: planned facility power vs solar forecast
+    top2 = 190
+    kw = [V.facility_kw(planned[k]) for k in slots]
+    sol = [V.solar_of(hourly, k * V.SLOT + V.SLOT / 2) for k in slots]
+    pmax = max(max(kw), max(sol)) * 1.1
+    s.text(ml, top2 - 12, "(2) power already planned for earlier jobs (grey) vs on-site solar forecast (yellow), kW", 12, "bold")
+    for k, p, so in zip(slots, kw, sol):
+        hgt = p / pmax * ph
+        s.add(f'<rect x="{X(k*V.SLOT)+0.5:.1f}" y="{top2+ph-hgt:.1f}" width="{bw-1:.1f}" height="{hgt:.1f}" fill="#c9cecb"/>')
+        if so > p:
+            s.add(f'<rect x="{X(k*V.SLOT)+0.5:.1f}" y="{top2+ph-so/pmax*ph:.1f}" width="{bw-1:.1f}" height="{(so-p)/pmax*ph:.1f}" fill="{SUN}" opacity="0.45"/>')
+    pts = " ".join(f"{X(k*V.SLOT)+bw/2:.1f},{top2+ph-so/pmax*ph:.1f}" for k, so in zip(slots, sol))
+    s.add(f'<polyline points="{pts}" fill="none" stroke="{SUN}" stroke-width="2.2"/>')
+    s.text(ml + 4, top2 + 4, f"scale: top = {pmax:.1f} kW", 10.5, color=MUTED)
 
-    # panel 3: marginal cost
-    top3 = 310
-    s.text(ml, top3 - 10, "(3) RECAS marginal carbon of the new job (0.6 kW, 3 h) for each start s, gCO₂", 12, "bold")
-    mx = cost.max()
-    for i, sst in enumerate(starts):
-        hgt = max(2, cost[i] / mx * ph)
-        col = CLEAN if sst == recas else ACC
-        s.add(f'<rect x="{X(sst)+1:.1f}" y="{top3+ph-hgt:.1f}" width="{bw-2:.1f}" height="{hgt:.1f}" fill="{col}" opacity="{1 if sst == recas else 0.45}"/>')
-    s.add(f'<polygon points="{X(recas)+bw/2-7:.1f},{top3+ph-14} {X(recas)+bw/2+7:.1f},{top3+ph-14} {X(recas)+bw/2:.1f},{top3+ph-4}" fill="{CLEAN}"/>')
-    s.text(X(recas) + bw / 2, top3 + ph - 62, "RECAS starts here (cost ≈ 0)", 11.5, "bold", anchor="middle", color=CLEAN)
-    s.add(f'<line x1="{X(recas)+bw/2:.1f}" y1="{top3+ph-56}" x2="{X(recas)+bw/2:.1f}" y2="{top3+ph-16}" stroke="{CLEAN}" stroke-width="1.2"/>')
-    gh = max(2, cost[greedy - a] / mx * ph)
-    s.add(f'<rect x="{X(greedy):.1f}" y="{top3+ph-gh-3:.1f}" width="{bw:.1f}" height="{gh+3:.1f}" fill="none" stroke="{SUN}" stroke-width="2" stroke-dasharray="4 2"/>')
-    s.text(X(greedy) + bw / 2, top3 + ph - gh - 10, "greedy", 11, anchor="middle", color="#9a6a00")
-    for k in range(0, 25, 3):
-        s.text(X(k), H - 6, f"{k:02d}:00", 10.5, anchor="middle", color=MUTED)
-    s.add(f'<line x1="{X(a)}" y1="{top3+ph+2}" x2="{X(d)}" y2="{top3+ph+2}" stroke="{INK}" stroke-width="1"/>')
-    s.text(X(a), top3 + ph + 15, "arrival", 10.5, anchor="middle")
-    s.text(X(d) - 4, top3 + ph + 15, "deadline", 10.5, anchor="end")
-    s.text(12, 85, "where is it", 11, color=MUTED)
-    s.text(12, 99, "clean?", 11, color=MUTED)
-    s.text(12, 225, "how much", 11, color=MUTED)
-    s.text(12, 239, "solar is left?", 11, color=MUTED)
-    s.text(12, 365, "extra grid", 11, color=MUTED)
-    s.text(12, 379, "carbon", 11, color=MUTED)
-    print(f"recas example: greedy start {greedy}:00, RECAS start {recas}:00")
+    # panel 3: marginal carbon of each candidate start
+    top3 = 336
+    finite = [c for _, c in costs if c < float("inf")]
+    mx = max(finite)
+    s.text(ml, top3 - 12, f"(3) RECAS: extra grid CO₂ of this job for each possible start (max {mx:.0f} g)", 12, "bold")
+    for st, c in costs:
+        x = X(st)
+        if c == float("inf"):
+            s.add(f'<rect x="{x+0.5:.1f}" y="{top3+ph-6}" width="{bw-1:.1f}" height="6" fill="none" stroke="{DIRTY}" stroke-width="1"/>')
+            continue
+        hgt = max(2, c / mx * ph)
+        on = abs(st - r_s) < 1
+        s.add(f'<rect x="{x+0.5:.1f}" y="{top3+ph-hgt:.1f}" width="{bw-1:.1f}" height="{hgt:.1f}" fill="{CLEAN if on else ACC}" opacity="{1 if on else 0.45}"/>')
+    rc = dict(costs)[r_s]
+    gc = dict(costs)[g_s]
+    s.add(f'<rect x="{X(g_s)-1:.1f}" y="{top3+ph-max(2,gc/mx*ph)-3:.1f}" width="{bw+2:.1f}" height="{max(2,gc/mx*ph)+3:.1f}" fill="none" stroke="{SUN}" stroke-width="2" stroke-dasharray="4 2"/>')
+    s.text(X(g_s) + bw / 2, top3 + ph - max(2, gc / mx * ph) - 9, f"greedy {gc:.0f} g", 11, anchor="middle", color="#9a6a00")
+    xr = X(r_s) + bw / 2
+    s.add(f'<line x1="{xr:.1f}" y1="{top3+ph-58}" x2="{xr:.1f}" y2="{top3+ph-max(2,rc/mx*ph)-4:.1f}" stroke="{CLEAN}" stroke-width="1.2"/>')
+    s.text(xr, top3 + ph - 63, f"RECAS starts here: {rc:.0f} g", 11.5, "bold", anchor="middle", color=CLEAN)
+
+    # time axis
+    base = top3 + ph + 4
+    s.add(f'<line x1="{ml}" y1="{base}" x2="{W-mr}" y2="{base}" stroke="{INK}" stroke-width="1"/>')
+    first_h = math.ceil(t0 / 7200) * 7200
+    for t in range(int(first_h), int(t1) + 1, 7200):
+        day, hh = int(t // 86400) + 1, int(t % 86400 // 3600)
+        s.text(X(t), base + 15, f"day {day} {hh:02d}:00", 10.5, anchor="middle", color=MUTED)
+    s.text(X(a), base + 30, "▲ arrival", 10.5, anchor="start")
+    s.text(X(dline), base + 30, "deadline ▲", 10.5, anchor="end")
+    for y, l1, l2 in [(top + 40, "where is it", "clean?"), (top2 + 40, "how much", "solar is left?"), (top3 + 40, "extra", "carbon")]:
+        s.text(12, y, l1, 11, color=MUTED)
+        s.text(12, y + 14, l2, 11, color=MUTED)
+    s.text(W - mr, 16, f"real job #{r.id} from the California run: {r.cores} cores, {r.duration_s/60:.0f} min", 11, anchor="end", color=MUTED)
+    print(f"recas example: job {r.id}, greedy {g_s/3600:.2f} h ({gc:.0f} g), RECAS {r_s/3600:.2f} h ({rc:.0f} g)")
+    import json
+    (ROOT / "results" / "recas_example.json").write_text(json.dumps({
+        "job": int(r.id), "cores": int(r.cores), "duration_min": round(r.duration_s / 60),
+        "greedy_start": f"{int(g_s % 86400 // 3600):02d}:{int(g_s % 3600 // 60):02d}",
+        "recas_start": f"{int(r_s % 86400 // 3600):02d}:{int(r_s % 3600 // 60):02d}",
+        "greedy_g": round(gc), "recas_g": round(rc)}, indent=1))
     return s
 
 

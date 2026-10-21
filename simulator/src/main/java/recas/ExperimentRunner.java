@@ -42,6 +42,8 @@ public class ExperimentRunner {
 
         if (mode.equals("smoke")) {
             runAll("smoke", sweep(Config.Algorithm.values(), 3, null, null));
+        } else if (mode.equals("examples")) {
+            examples();
         } else {
             runAll("e1_main", sweep(new Config.Algorithm[]{FIFO, ENERGY_AWARE, GRID_GREEDY, RECAS}, 10, null, null));
             Config.Algorithm[] shifting = {ENERGY_AWARE, GRID_GREEDY, RECAS};
@@ -49,6 +51,9 @@ public class ExperimentRunner {
             runAll("e3_forecast", sweep(shifting, 5, (c, v) -> c.forecastError = v, new double[]{0, 0.1, 0.2, 0.3}));
             runAll("e4_load", sweep(shifting, 5, (c, v) -> c.load = v, new double[]{0.3, 0.5, 0.7, 0.85}));
             runAll("e5_pv", sweep(shifting, 5, (c, v) -> c.pvRatio = v, new double[]{0, 0.25, 0.5, 1.0}));
+            double seconds = (System.currentTimeMillis() - t0) / 1000.0;
+            Files.writeString(OUT.resolve("run_info.json"), String.format(java.util.Locale.ROOT,
+                    "{\"seconds\": %.0f, \"threads\": %d}%n", seconds, Math.max(1, Runtime.getRuntime().availableProcessors() - 1)));
             examples();
         }
         System.out.printf("done in %.1f s%n", (System.currentTimeMillis() - t0) / 1000.0);
@@ -97,17 +102,17 @@ public class ExperimentRunner {
             for (Config.Algorithm a : Config.Algorithm.values()) {
                 SimulationRun run = new SimulationRun(cfg(r, a, 3), DATA);
                 try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(dir.resolve("jobs_" + r + "_" + a + ".csv")))) {
-                    w.println("id,arrival_h,duration_h,cores,deadline_h,deferrable,planned_start_h,start_h,finish_h,host");
+                    // times in seconds at full precision, so analysis/validate.py can reproduce every decision exactly
+                    w.println("id,arrival_s,duration_s,cores,deadline_s,deferrable,planned_start_s,start_s,finish_s,host");
                     for (Job j : run.jobs)
-                        w.printf("%d,%.4f,%.4f,%d,%.4f,%b,%.4f,%.4f,%.4f,%d%n", j.id, j.arrival / 3600, j.duration / 3600,
-                                j.cores, j.deadline / 3600, j.deferrable, j.plannedStart / 3600, j.actualStart / 3600,
-                                j.finish / 3600, j.host);
+                        w.printf(java.util.Locale.ROOT, "%d,%.3f,%.3f,%d,%.3f,%b,%.3f,%.3f,%.3f,%d%n", j.id, j.arrival,
+                                j.duration, j.cores, j.deadline, j.deferrable, j.plannedStart, j.actualStart, j.finish, j.host);
                 }
                 try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(dir.resolve("hourly_" + r + "_" + a + ".csv")))) {
                     w.println("hour,ci,solar_kw,facility_kwh,grid_kwh,carbon_g,busy_cores");
                     CarbonMeter m = run.meter;
                     for (int h = 0; h < run.signal.hours(); h++)
-                        w.printf("%d,%.3f,%.4f,%.4f,%.4f,%.3f,%.3f%n", h, run.signal.ci(h * 3600.0),
+                        w.printf(java.util.Locale.ROOT, "%d,%.9f,%.9f,%.6f,%.6f,%.4f,%.4f%n", h, run.signal.ci(h * 3600.0),
                                 run.signal.solarKw(h * 3600.0), m.hFacility[h], m.hGrid[h], m.hCarbon[h], m.hBusyCoreH[h]);
                 }
             }

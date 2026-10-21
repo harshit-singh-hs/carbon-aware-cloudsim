@@ -8,7 +8,7 @@ public class Config {
     // ---- what to run ----
     public String region = "DE";           // DE, GB, FR or CA (file data/processed/<region>_hourly.csv)
     public Algorithm algorithm = Algorithm.RECAS;
-    public long seed = 1;                  // picks the week of 2020 and the random workload
+    public long seed = 1;                  // picks the week of 2020 and the sample of trace jobs
 
     // ---- data center (CloudSim Plus hosts) ----
     public int numHosts = 10;
@@ -20,9 +20,9 @@ public class Config {
     public double pue = 1.2;               // facility power = IT power x PUE (cooling etc.)
     public double pvRatio = 0.5;           // on-site solar peak = pvRatio x IT peak power
 
-    // ---- workload ----
-    public int arrivalDays = 7;            // jobs arrive during one week
-    public double load = 0.5;              // average fraction of all cores the workload asks for
+    // ---- workload (real jobs sampled from the Alibaba 2018 trace, see TraceWorkload) ----
+    public int arrivalDays = 7;            // the 7 complete days of the trace
+    public double load = 0.5;              // sample size: average fraction of all cores the jobs ask for
     public double deferrableFraction = 0.6;// share of jobs that are deferrable batch jobs
     public double slackHours = 12;         // extra time a deferrable job may wait
     public double urgentGraceHours = 0.25; // urgent jobs must start within 15 minutes

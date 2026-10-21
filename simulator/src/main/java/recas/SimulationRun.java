@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * One complete experiment run:
- *   1. load the carbon signal for a random week   2. generate the workload
+ *   1. load the carbon signal for a random week   2. sample jobs from the Alibaba 2018 trace
  *   3. let the chosen policy plan start times     4. build the CloudSim Plus data center and run it
  *   5. compute the metrics.
  */
@@ -35,7 +35,7 @@ public class SimulationRun {
     public SimulationRun(Config cfg, Path dataDir) throws IOException {
         this.cfg = cfg;
         this.signal = new CarbonSignal(cfg, dataDir);
-        this.jobs = WorkloadGenerator.generate(cfg);
+        this.jobs = TraceWorkload.generate(cfg, dataDir);
         Schedulers.plan(jobs, cfg, signal);
 
         CloudSimPlus sim = new CloudSimPlus();

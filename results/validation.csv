@@ -1,0 +1,9 @@
+region,policy,jobs,execution checks,max runtime deviation (s),max hourly energy diff (kWh),carbon diff (%),planned starts reproduced
+DE,FIFO,6080,pass,0.91,0.000000,0.0000,100.00 %
+DE,ENERGY_AWARE,6080,pass,1.01,0.000000,0.0000,100.00 %
+DE,GRID_GREEDY,6080,pass,1.71,0.000000,0.0000,100.00 %
+DE,RECAS,6080,pass,1.17,0.000000,0.0000,100.00 %
+CA,FIFO,6080,pass,0.91,0.000000,0.0000,100.00 %
+CA,ENERGY_AWARE,6080,pass,1.01,0.000000,0.0000,100.00 %
+CA,GRID_GREEDY,6080,pass,1.50,0.000000,0.0000,100.00 %
+CA,RECAS,6080,pass,1.47,0.000000,0.0000,100.00 %

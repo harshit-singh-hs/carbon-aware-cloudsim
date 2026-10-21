@@ -82,6 +82,10 @@ def fig_motivation():
     ax.legend(loc="upper left", frameon=False, ncol=1)
     ax.text(d - 0.3, 12, "slack window", fontsize=6.5, color="#3a6db5", ha="right")
     save(fig, "fig_motivation")
+    import json
+    now, later = ci[a:a + L].mean(), ci[s:s + L].mean()
+    (RES / "motivation.json").write_text(json.dumps({"now": round(now), "later": round(later), "wait_h": s - a,
+                                                     "red_pct": round(100 * (1 - later / now))}))
 
 
 # ---------------------------------------------------------------- main results
@@ -105,14 +109,13 @@ def main_results():
     fig.legend(*axes[0].get_legend_handles_labels(), ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.09), frameon=False)
     axes[0].set_title("(a) Carbon emissions", loc="left")
 
-    w2 = 0.36
-    for i, a in enumerate(["GRID_GREEDY", "RECAS"]):
+    for i, a in enumerate(ALGS):
         g = df[df.algorithm == a].groupby("region")
-        axes[1].bar(x + (i - 0.5) * w2, g.deadline_miss_pct.mean().reindex(REGIONS), w2,
+        axes[1].bar(x + (i - 1.5) * w, g.deadline_miss_pct.mean().reindex(REGIONS), w,
                     yerr=g.deadline_miss_pct.std().reindex(REGIONS), color=ALG_COLOR[a],
-                    error_kw={"lw": 0.6, "capsize": 1.5}, hatch=["//", ""][i], edgecolor="white", linewidth=0.3)
-        axes[1].plot(x + (i - 0.5) * w2, g.urgent_miss_pct.mean().reindex(REGIONS), ls="none",
-                     marker="_", ms=9, mew=1.4, color="black")
+                    error_kw={"lw": 0.6, "capsize": 1.5}, hatch=["", "", "//", ""][i], edgecolor="white", linewidth=0.3)
+        axes[1].plot(x + (i - 1.5) * w, g.urgent_miss_pct.mean().reindex(REGIONS), ls="none",
+                     marker="_", ms=6, mew=1.4, color="black")
     axes[1].set_xticks(x, [REG_LABEL[r] for r in REGIONS])
     axes[1].set_ylabel("Deadline misses (%)")
     axes[1].set_title("(b) Missed deadlines (bar: all jobs, — urgent)", loc="left")

@@ -1,0 +1,9 @@
+{
+ "job": 857,
+ "cores": 32,
+ "duration_min": 43,
+ "greedy_start": "10:00",
+ "recas_start": "12:00",
+ "greedy_g": 50,
+ "recas_g": 0
+}
