@@ -164,7 +164,7 @@ A: We use *average* CI (the mix of all generators). The *marginal* emission fact
 A: Adapt the headroom to the load, use real forecasts (e.g. CarbonCast), let jobs pause and resume, add batteries, combine time and location shifting, and use a real cluster trace.
 
 **Q: What was your individual contribution / did you use AI?**
-A: Answer honestly and match the acknowledgment in the report: a generative AI assistant helped with literature search, drafting and implementing the code, under our direction. Be ready to explain any file in section 4 and to run the code (section 9).
+A: Answer honestly and match the acknowledgment in the report: generative AI tools helped with literature search, drafting and coding. Be ready to explain any file in section 4 and to run the code (section 9).
 
 ---
 
