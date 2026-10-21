@@ -12,7 +12,7 @@ Read this top to bottom once, then use sections 7 and 8 to practise out loud. Th
 >
 > We propose RECAS. It keeps a calendar of how many cores are already promised in every 15-minute slot and how much on-site solar is left. For each job it picks the start time with the lowest **marginal** grid carbon, and it never plans more than 90 % of cores.
 >
-> We built it in CloudSim Plus with a custom broker and a carbon meter, and used only real data: 2020 grid data for four regions and real batch jobs from the Alibaba 2018 production cluster trace. In {runs_total} simulations RECAS cuts carbon {recas_vs_fifo_min}–{recas_vs_fifo_max} % compared with FIFO and {recas_vs_ea_min}–{recas_vs_ea_max} % compared with an energy-aware baseline. It stays within {recas_minus_greedy_max} points of grid-greedy while missing {ratio_miss_greedy}× fewer deadlines, and even {ratio_miss_ea}× fewer than not shifting at all. An independent Python re-implementation reproduces {valid_match_min} % of its decisions.
+> We built it in CloudSim Plus with a custom broker and a carbon meter, and used only real data: 2020 grid data for four regions and real batch jobs from the Alibaba 2018 production cluster trace. In {runs_total} simulations RECAS cuts carbon {recas_vs_fifo_min}–{recas_vs_fifo_max} % compared with FIFO and {recas_vs_ea_min}–{recas_vs_ea_max} % compared with an energy-aware baseline. Its emissions are within {recas_minus_greedy_max} % of grid-greedy's while it misses {ratio_miss_greedy}× fewer deadlines, and even {ratio_miss_ea}× fewer than not shifting at all. An independent Python re-implementation reproduces {valid_match_min} % of its decisions.
 
 ---
 
@@ -93,7 +93,7 @@ FIFO → EA isolates **consolidation**; EA → greedy isolates **temporal shifti
 - {runs_total} runs in {run_seconds} s; ≈ {jobs_per_week} real jobs per simulated week; 320 cores.
 - EA vs FIFO: −{energy_ea_red} % energy ({energy_fifo} → {energy_ea} kWh), −{ea_vs_fifo_min} to −{ea_vs_fifo_max} % carbon.
 - RECAS vs EA: CA −{RECAS_vs_ea_CA} %, DE −{RECAS_vs_ea_DE} %, GB −{RECAS_vs_ea_GB} %, FR −{RECAS_vs_ea_FR} %.
-- RECAS vs FIFO: −{recas_vs_fifo_min} to −{recas_vs_fifo_max} %. RECAS vs greedy: at most {recas_minus_greedy_max} points apart.
+- RECAS vs FIFO: −{recas_vs_fifo_min} to −{recas_vs_fifo_max} %. RECAS vs greedy: emissions within {recas_minus_greedy_max} % of each other in every region.
 - Missed deadlines (all / urgent): FIFO {miss_FIFO} / {urgmiss_FIFO} %, EA {miss_EA} / {urgmiss_EA} %, greedy {miss_GREEDY} / {urgmiss_GREEDY} %, RECAS {miss_RECAS} / {urgmiss_RECAS} %.
 - Deferrable waiting time: RECAS {delay_RECAS} h, greedy {delay_GREEDY} h.
 - 24 h slack: RECAS beats greedy everywhere (CA {slack24_CA_RECAS} vs {slack24_CA_GREEDY} %). Short slack: greedy ahead in 3 of 4 regions.

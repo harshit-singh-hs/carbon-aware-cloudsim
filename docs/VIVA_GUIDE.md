@@ -12,7 +12,7 @@ Read this top to bottom once, then use sections 7 and 8 to practise out loud. Th
 >
 > We propose RECAS. It keeps a calendar of how many cores are already promised in every 15-minute slot and how much on-site solar is left. For each job it picks the start time with the lowest **marginal** grid carbon, and it never plans more than 90 % of cores.
 >
-> We built it in CloudSim Plus with a custom broker and a carbon meter, and used only real data: 2020 grid data for four regions and real batch jobs from the Alibaba 2018 production cluster trace. In 1,180 simulations RECAS cuts carbon 32.2–38.3 % compared with FIFO and 3.8–9.7 % compared with an energy-aware baseline. It stays within 1.1 points of grid-greedy while missing 7.6× fewer deadlines, and even 3.3× fewer than not shifting at all. An independent Python re-implementation reproduces 100 % of its decisions.
+> We built it in CloudSim Plus with a custom broker and a carbon meter, and used only real data: 2020 grid data for four regions and real batch jobs from the Alibaba 2018 production cluster trace. In 1,180 simulations RECAS cuts carbon 32.2–38.3 % compared with FIFO and 3.8–9.7 % compared with an energy-aware baseline. Its emissions are within 1.1 % of grid-greedy's while it misses 7.6× fewer deadlines, and even 3.3× fewer than not shifting at all. An independent Python re-implementation reproduces 100 % of its decisions.
 
 ---
 
@@ -93,7 +93,7 @@ FIFO → EA isolates **consolidation**; EA → greedy isolates **temporal shifti
 - 1,180 runs in 49 s; ≈ 6,200 real jobs per simulated week; 320 cores.
 - EA vs FIFO: −27 % energy (513 → 375 kWh), −29.0 to −31.7 % carbon.
 - RECAS vs EA: CA −9.7 %, DE −5.8 %, GB −5.8 %, FR −3.8 %.
-- RECAS vs FIFO: −32.2 to −38.3 %. RECAS vs greedy: at most 1.1 points apart.
+- RECAS vs FIFO: −32.2 to −38.3 %. RECAS vs greedy: emissions within 1.1 % of each other in every region.
 - Missed deadlines (all / urgent): FIFO 2.8 / 7.0 %, EA 2.6 / 6.4 %, greedy 6.0 / 14.0 %, RECAS 0.8 / 1.5 %.
 - Deferrable waiting time: RECAS 6.9 h, greedy 6.3 h.
 - 24 h slack: RECAS beats greedy everywhere (CA 17.3 vs 12.5 %). Short slack: greedy ahead in 3 of 4 regions.

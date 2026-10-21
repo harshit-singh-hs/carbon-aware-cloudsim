@@ -253,12 +253,12 @@ callouts.forEach(([big, small], i) => {
   txt(s, big, { x: 6.7, y: y + 0.1, w: 2.7, h: 0.5, fontSize: 24, bold: true, color: i ? C.accent4 : C.accent1, fontFace: THEME.headFontFace });
   txt(s, small, { x: 6.7, y: y + 0.62, w: 2.7, h: 0.52, fontSize: 12 });
 });
-s.addNotes(`Main result over 10 random weeks with real Alibaba jobs. Consolidation and sleeping hosts alone, the blue bars, cut carbon by ${N.ea_vs_fifo_min} to ${N.ea_vs_fifo_max} percent; that is the biggest single step. Temporal shifting with RECAS adds ${N.RECAS_vs_ea_CA} percent in California, ${N.RECAS_vs_ea_DE} in Germany, ${N.RECAS_vs_ea_GB} in Britain and ${N.RECAS_vs_ea_FR} in France. RECAS and greedy save almost the same carbon, at most ${N.recas_minus_greedy_max} points apart, but greedy misses ${N.miss_GREEDY} percent of deadlines and ${N.urgmiss_GREEDY} percent of urgent jobs, while RECAS misses ${N.miss_RECAS} and ${N.urgmiss_RECAS} percent. Real arrivals are bursty, so even running everything immediately misses ${N.miss_EA} percent; RECAS misses ${N.ratio_miss_ea} times fewer because it moves deferrable jobs out of the bursts.`);
+s.addNotes(`Main result over 10 random weeks with real Alibaba jobs. Consolidation and sleeping hosts alone, the blue bars, cut carbon by ${N.ea_vs_fifo_min} to ${N.ea_vs_fifo_max} percent; that is the biggest single step. Temporal shifting with RECAS adds ${N.RECAS_vs_ea_CA} percent in California, ${N.RECAS_vs_ea_DE} in Germany, ${N.RECAS_vs_ea_GB} in Britain and ${N.RECAS_vs_ea_FR} in France. RECAS and greedy save almost the same carbon, RECAS's emissions are within ${N.recas_minus_greedy_max} percent of greedy's, but greedy misses ${N.miss_GREEDY} percent of deadlines and ${N.urgmiss_GREEDY} percent of urgent jobs, while RECAS misses ${N.miss_RECAS} and ${N.urgmiss_RECAS} percent. Real arrivals are bursty, so even running everything immediately misses ${N.miss_EA} percent; RECAS misses ${N.ratio_miss_ea} times fewer because it moves deferrable jobs out of the bursts.`);
 
 // 10 ---------------- timeline
 s = slideOf("CONTENT", "Evaluation");
 s.addText("Greedy shifting herds jobs into the same hours", { placeholder: "title" });
-img(s, "fig_timeline_CA.png", 0.75, 1.0, 8.5, "Simulated week in California");
+img(s, "fig_timeline_CA_wide.png", 0.75, 1.0, 8.5, "Simulated week in California");
 txt(s, "Greedy (dashed) fills all 320 cores in the solar hours; RECAS stays near its 90 % planning cap.",
   { x: 0.75, y: 4.75, w: 8.5, h: 0.35, fontSize: 13, color: C.text1 });
 s.addNotes("This is one simulated week in California with real Alibaba jobs. Top: grid carbon intensity and our solar output. Bottom: busy cores. Without shifting, the blue line follows the bursty job arrivals. Both carbon-aware policies move load into the solar hours. But greedy, the dashed line, hits the full 320 cores for hours on most days, so jobs queue and urgent jobs are delayed. RECAS plans only up to 90 percent and spreads the rest into the next-best hours.");
@@ -266,7 +266,7 @@ s.addNotes("This is one simulated week in California with real Alibaba jobs. Top
 // 11 ---------------- sensitivity
 s = slideOf("CONTENT", "Evaluation");
 s.addText("When does shifting pay off?", { placeholder: "title" });
-img(s, "fig_sensitivity.png", 0.5, 0.98, 9.0, "Sensitivity analysis");
+img(s, "fig_sensitivity_wide.png", 0.5, 0.98, 9.0, "Sensitivity analysis");
 const sens = [
   ["Slack", `24 h: RECAS ahead everywhere (CA ${N.slack24_CA_RECAS} vs ${N.slack24_CA_GREEDY} %); short slack favours greedy`],
   ["Forecast error", `from σ = 0.2 RECAS ahead everywhere (CA ${N.sigma30_CA_RECAS} vs ${N.sigma30_CA_GREEDY} % at σ = 0.3)`],
@@ -312,7 +312,7 @@ s.addText([
   { text: "Code, data and results: github.com/harshit-singh-hs/carbon-aware-cloudsim", options: { breakLine: true } },
   { text: "Thank you. Questions?", options: { bold: true } },
 ], { placeholder: "body" });
-s.addNotes(`To conclude: with real grid data and real Alibaba jobs, RECAS cuts emissions by ${N.recas_vs_fifo_min} to ${N.recas_vs_fifo_max} percent compared with FIFO and by ${N.recas_vs_ea_min} to ${N.recas_vs_ea_max} percent compared with an energy-aware baseline, stays within ${N.recas_minus_greedy_max} points of greedy carbon-aware shifting, and misses ${N.ratio_miss_greedy} times fewer deadlines. Future work: adapt the headroom to load, use realistic forecasts, allow jobs to pause and resume, add batteries, and combine time and location shifting. Thank you; we are happy to take questions.`);
+s.addNotes(`To conclude: with real grid data and real Alibaba jobs, RECAS cuts emissions by ${N.recas_vs_fifo_min} to ${N.recas_vs_fifo_max} percent compared with FIFO and by ${N.recas_vs_ea_min} to ${N.recas_vs_ea_max} percent compared with an energy-aware baseline, emits within ${N.recas_minus_greedy_max} percent of greedy carbon-aware shifting, and misses ${N.ratio_miss_greedy} times fewer deadlines. Future work: adapt the headroom to load, use realistic forecasts, allow jobs to pause and resume, add batteries, and combine time and location shifting. Thank you; we are happy to take questions.`);
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
