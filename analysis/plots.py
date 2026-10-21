@@ -80,7 +80,7 @@ def fig_motivation():
     ax.set_ylabel("gCO$_2$/kWh")
     ax.set_ylim(0, ci.max() * 1.35)
     ax.legend(loc="upper left", frameon=False, ncol=1)
-    ax.text(a + 0.3, ci.max() * 1.02, "slack window", fontsize=6.5, color="#3a6db5")
+    ax.text(d - 0.3, 12, "slack window", fontsize=6.5, color="#3a6db5", ha="right")
     save(fig, "fig_motivation")
 
 
@@ -136,6 +136,21 @@ def main_results():
             })
     t = pd.DataFrame(rows)
     t.to_csv(RES / "table_main.csv", index=False, encoding="utf-8")
+    # LaTeX rows for report/table_main.tex
+    tex = []
+    for i, row in t.iterrows():
+        cells = [row.Region if row.Policy == "FIFO" else "", row.Policy.replace(" (proposed)", "")]
+        cells += [row["Carbon (kg)"].replace("±", r"$\pm$")]
+        cells += ["--" if c == "—" else c.replace("-", "$-$") for c in (row["vs FIFO (%)"], row["vs EA (%)"])]
+        cells += [row["Energy (kWh)"], row["Solar used (kWh)"], row["Delay (h)"], row["Miss (%)"], row["Urgent miss (%)"]]
+        line = " & ".join(str(c) for c in cells) + r" \\"
+        if row.Policy.startswith("RECAS"):
+            line = line.replace("RECAS", r"\textbf{RECAS}")
+        tex.append(line)
+        if row.Policy.startswith("RECAS") and row.Region != "California":
+            tex.append(r"\midrule")
+    (ROOT / "report").mkdir(exist_ok=True)
+    (ROOT / "report" / "table_main.tex").write_text("\n".join(tex) + "\n", encoding="utf-8")
 
     # Trade-off scatter: reduction vs EA against delay
     fig, ax = plt.subplots(figsize=(COL1, 2.2))
@@ -220,14 +235,12 @@ def fig_timeline(region="CA"):
     for a in algs:
         ax.plot(hh[a].hour[:n], hh[a].busy_cores[:n], color=ALG_COLOR[a], lw=0.9, label=ALG_LABEL[a],
                 ls={"ENERGY_AWARE": "-", "GRID_GREEDY": "--", "RECAS": "-"}[a], alpha=0.95)
-    ax.axhline(320, color="black", lw=0.6, ls=":")
-    ax.axhline(288, color=ALG_COLOR["RECAS"], lw=0.6, ls=":")
-    ax.text(n - 1, 322, "capacity", ha="right", va="bottom", fontsize=6.5)
-    ax.text(n - 1, 284, "RECAS planning cap (90 %); rest is headroom for urgent jobs", ha="right", va="top", fontsize=6.5, color=ALG_COLOR["RECAS"])
+    ax.axhline(320, color="black", lw=0.7, ls=":", label="capacity (320 cores)")
+    ax.axhline(288, color=ALG_COLOR["RECAS"], lw=0.7, ls=":", label="RECAS planning cap (90 %)")
     ax.set_ylabel("Busy cores")
     ax.set_xlabel("Hour of the simulated week")
     ax.set_xticks(range(0, n + 1, 24))
-    ax.legend(ncol=3, loc="upper left", frameon=False, bbox_to_anchor=(0, 1.13))
+    ax.legend(ncol=5, loc="upper left", frameon=False, bbox_to_anchor=(0, 1.14))
     save(fig, f"fig_timeline_{region}")
 
 

@@ -14,11 +14,14 @@ by its maximum output over the year. We multiply it by the size of the data cent
 solar panels to get on-site solar power in each hour.
 """
 from pathlib import Path
+import urllib.request
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW, OUT = ROOT / "data" / "raw", ROOT / "data" / "processed"
+RAW.mkdir(parents=True, exist_ok=True)
 OUT.mkdir(parents=True, exist_ok=True)
+SOURCE = "https://raw.githubusercontent.com/dos-group/lets-wait-awhile/master/data/"
 
 REGIONS = {  # file prefix -> short code used everywhere else
     "ger": "DE",
@@ -29,7 +32,17 @@ REGIONS = {  # file prefix -> short code used everywhere else
 START, END = "2020-01-01", "2021-01-08 23:00"  # 2020 plus a week of spill-over for late deadlines
 
 
+def download(prefix: str) -> None:
+    """Fetch the raw files from the Let's Wait Awhile repository if they are not here yet."""
+    for kind in ("ci", "production"):
+        f = RAW / f"{prefix}_{kind}.csv"
+        if not f.exists():
+            print("downloading", f.name)
+            urllib.request.urlretrieve(SOURCE + f.name, f)
+
+
 def load_region(prefix: str) -> pd.DataFrame:
+    download(prefix)
     ci = pd.read_csv(RAW / f"{prefix}_ci.csv", parse_dates=["Time"], index_col="Time")["Carbon Intensity"]
     prod = pd.read_csv(RAW / f"{prefix}_production.csv", index_col=0, parse_dates=True)
     solar = prod["Solar"].clip(lower=0)

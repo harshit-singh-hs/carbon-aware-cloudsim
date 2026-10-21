@@ -8,3 +8,10 @@ report/*.log
 report/*.out
 report/*.bbl
 report/*.blg
+data/raw/
+data/processed/
+report/build.log
+report/*.zip
+report/main.pdf
+report/figures/
+report/*.toc

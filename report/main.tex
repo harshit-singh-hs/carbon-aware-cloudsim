@@ -1,0 +1,321 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{url}
+\usepackage[hyphens]{xurl}
+\usepackage{xcolor}
+\graphicspath{{figures/}{../figures/}}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.85}
+\renewcommand{\dblfloatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{3}
+
+\begin{document}
+
+\title{RECAS: Renewable- and Carbon-Aware Temporal Scheduling of Deferrable Batch Jobs in Cloud Data Centers}
+
+\author{
+\IEEEauthorblockN{Harshit Singh}
+\IEEEauthorblockA{\textit{\{Department\}, \{Institute\}}\\
+\{City\}, India\\
+harshitsingh464646@gmail.com}
+\and
+\IEEEauthorblockN{Phalak Mehta}
+\IEEEauthorblockA{\textit{\{Department\}, \{Institute\}}\\
+\{City\}, India\\
+\{email\}}
+}
+
+\maketitle
+
+\begin{abstract}
+Cloud data centers usually run batch jobs as soon as they arrive, regardless of how clean the electricity is at that moment. Grid carbon intensity, however, varies by a factor of two or more within a day, and many data centers also own solar panels whose output is free and carbon-free. We present RECAS, a Renewable- and Carbon-Aware Scheduler that delays deferrable batch jobs into low-carbon windows without violating their deadlines. Unlike carbon-intensity-only shifting, RECAS keeps a planning calendar of already promised capacity and on-site solar, and places each job where its \emph{marginal} grid emissions are lowest while keeping capacity headroom for urgent jobs. We implement RECAS and three baselines in CloudSim~Plus, extended with a carbon-aware broker and an event-driven carbon meter, and evaluate them with real 2020 carbon-intensity and solar data for Germany, Great Britain, France and California (1,180 simulation runs). Compared to FIFO scheduling, RECAS reduces carbon emissions by 26.6--35.0\%; compared to an energy-aware but carbon-blind baseline, it saves up to 12.2\%. It matches the carbon savings of greedy carbon-intensity shifting while reducing missed deadlines from 5.8\% to 0.7\% and missed urgent jobs from 11.4\% to 1.3\%, and it outperforms greedy shifting when on-site solar is large. We also show where temporal shifting does not pay off: flat grids, short slack and poor forecasts.
+\end{abstract}
+
+\begin{IEEEkeywords}
+cloud computing, carbon-aware scheduling, renewable energy, temporal workload shifting, CloudSim Plus, green data centers
+\end{IEEEkeywords}
+
+\section{Introduction}
+Data centers consumed roughly 1.5\% of the world's electricity in 2024, and this demand is expected to more than double by 2030 as AI workloads grow~\cite{iea2025}. Efficiency gains have so far kept energy use in check~\cite{masanet2020}, but the carbon cost of a kilowatt-hour depends on \emph{when} and \emph{where} it is consumed (Fig.~\ref{fig:motivation}). On grids with a large share of solar or wind, the carbon intensity (CI, in gCO$_2$/kWh) swings strongly over a day: in our 2020 data the average daily range is 149~gCO$_2$/kWh (56\% of the daily mean) in California and 133~gCO$_2$/kWh in Germany.
+
+\begin{figure}[!b]
+\centering
+\includegraphics[width=\columnwidth]{fig_motivation.pdf}
+\caption{Real grid CI in California, 9--11 June 2020. A 3-hour job arriving at 20:00 with a 24-hour deadline emits 38\% less CO$_2$ if it waits for the next day's solar hours; its energy use is unchanged.}
+\label{fig:motivation}
+\end{figure}
+
+Many cloud workloads are \emph{deferrable}: machine-learning training, nightly analytics, backups and video transcoding must finish by a deadline but do not care about their exact start time. Shifting such jobs to low-carbon hours is a promising and inexpensive way to cut emissions, and it is already used in production at Google~\cite{radovanovic2023}. Most academic work on temporal shifting, however, either considers jobs one at a time~\cite{wiesner2021} or uses only the grid signal, while classic renewable-aware schedulers optimize on-site solar but not grid carbon~\cite{goiri2011greenslot,goiri2012greenhadoop}. Student and simulation studies with CloudSim~\cite{calheiros2011} typically optimize energy, not carbon~\cite{beloglazov2012}.
+
+\textbf{Research gap.} When many deferrable jobs are shifted with a CI forecast alone, they all chase the same clean hours. This \emph{herding} overloads the data center, pushes urgent jobs into queues and ignores that on-site solar in a popular hour is quickly used up. There is no simple, reproducible simulation study that combines (i) grid carbon intensity, (ii) on-site renewable generation and (iii) data-center capacity in one scheduler and quantifies the resulting carbon--delay trade-off.
+
+\textbf{Contributions.}
+\begin{itemize}
+\item We formulate carbon-aware scheduling of deferrable batch jobs in a data center with on-site solar, grid carbon intensity, sleep-capable hosts and limited capacity (Sec.~\ref{sec:model}).
+\item We propose RECAS, an online heuristic that minimizes each job's \emph{marginal} grid emissions using a capacity- and solar-aware planning calendar (Sec.~\ref{sec:recas}).
+\item We extend CloudSim~Plus~\cite{silvafilho2017} with a carbon-aware broker and an event-driven carbon meter, and drive it with real 2020 data for four regions (Sec.~\ref{sec:impl}).
+\item We evaluate RECAS against three baselines in 1,180 runs and analyze when temporal shifting helps and when it does not (Sec.~\ref{sec:results}).
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.97\textwidth]{fig_architecture.pdf}
+\caption{System architecture. Real grid data feed the carbon signal; the scheduler sees only forecasts (dashed) and plans a start time $s_j$ for each job; CloudSim~Plus executes the jobs through our CarbonAwareBroker; the CarbonMeter charges the \emph{actual} carbon intensity (solid). Blue boxes are our components, white boxes are CloudSim~Plus classes.}
+\label{fig:arch}
+\end{figure*}
+\textbf{Energy-aware cloud scheduling.} Beloglazov et al.~\cite{beloglazov2012} consolidate virtual machines on few hosts and switch idle hosts off, evaluated in CloudSim~\cite{calheiros2011}; CloudSim~Plus~\cite{silvafilho2017} is a re-engineered successor, and GreenCloud~\cite{kliazovich2012} models energy at packet level. These works reduce energy but treat every kilowatt-hour as equally dirty.
+
+\textbf{Renewable-aware scheduling.} GreenSlot~\cite{goiri2011greenslot} and GreenHadoop~\cite{goiri2012greenhadoop} predict on-site solar output and schedule deadline-constrained batch jobs to maximize its use. Liu et al.~\cite{liu2012} jointly manage workload, renewable supply and cooling. Ecovisor~\cite{souza2023ecovisor} and Bashir et al.~\cite{bashir2021} expose a virtual energy system (grid, solar, batteries) to applications. Carbon Explorer~\cite{acun2023} explores the design space of renewables, batteries and carbon-aware scheduling for data centers.
+
+\textbf{Carbon-aware temporal shifting.} Wiesner et al.~\cite{wiesner2021} show with real CI data for the same four regions we use that delaying jobs into low-CI windows can save carbon, especially with flexible deadlines. Google's Carbon-Intelligent Computing System~\cite{radovanovic2023} shapes day-ahead cluster capacity using CI forecasts. CarbonScaler~\cite{hanafy2023} exploits elasticity by scaling jobs with CI, and Lechowicz et al.~\cite{lechowicz2023} give online pause-and-resume algorithms with guarantees. Sukprasert et al.~\cite{sukprasert2024} quantify the limits of temporal and spatial shifting and find that simple policies capture most of the achievable benefit. Forecasting CI itself is studied in CarbonCast~\cite{maji2022}.
+
+Table~\ref{tab:related} summarizes the signals and constraints these works consider. Our work combines the grid CI signal of temporal-shifting studies with the on-site renewable signal of green-data-center schedulers, and explicitly models capacity contention between shifted jobs, in an open CloudSim~Plus implementation.
+
+\begin{table}[t]
+\caption{Comparison with related work}
+\label{tab:related}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Work & Signal used & Capacity & Evaluation \\
+\midrule
+Beloglazov~\cite{beloglazov2012} & energy only & yes & CloudSim \\
+GreenSlot~\cite{goiri2011greenslot} & on-site solar, price & yes & prototype, sim. \\
+GreenHadoop~\cite{goiri2012greenhadoop} & on-site solar & yes & Hadoop prototype \\
+Liu et al.~\cite{liu2012} & renewables, cooling & yes & trace optimization \\
+Wiesner et al.~\cite{wiesner2021} & grid CI forecast & per job & trace simulation \\
+CICS~\cite{radovanovic2023} & grid CI forecast & cluster & production \\
+CarbonScaler~\cite{hanafy2023} & grid CI & elastic & prototype \\
+\textbf{RECAS (ours)} & \textbf{grid CI + on-site solar} & \textbf{per slot} & \textbf{CloudSim Plus} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{System Model and Problem Formulation}
+\label{sec:model}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_recas_example.pdf}
+\caption{How RECAS chooses (illustrative numbers). Grid-greedy picks the lowest-CI window (1), but earlier jobs have already used the noon solar (2). RECAS starts the job when unused solar covers it, so its marginal carbon is almost zero (3).}
+\label{fig:example}
+\end{figure*}
+\textbf{Data center.} The data center has $H$ hosts with $C$ cores each. A host with CPU utilization $u\in[0,1]$ draws $P(u)=P_\text{idle}+(P_\text{max}-P_\text{idle})\,u$ (the linear model of~\cite{beloglazov2012}); an idle host either stays on ($P_\text{idle}$) or sleeps ($P_\text{sleep}$). Facility power is $P(t)=\text{PUE}\cdot\sum_h P_h(t)$. On-site photovoltaics (PV) deliver $S(t)=\text{cf}(t)\cdot P^\text{PV}_\text{peak}$, where $\text{cf}(t)$ is the regional solar capacity factor. Solar is used first, so the grid supplies
+\begin{equation}
+G(t)=\max\{0,\;P(t)-S(t)\}.
+\end{equation}
+
+\textbf{Jobs.} Job $j$ arrives at $a_j$, needs $c_j$ cores for $L_j$ time units and must finish by its deadline $d_j$. Deferrable jobs have $d_j=a_j+L_j+\text{slack}$; urgent jobs must start within 15 minutes. The scheduler chooses a start time $s_j\in[a_j,\,d_j-L_j]$.
+
+\textbf{Objective.} With grid carbon intensity $\text{CI}(t)$, total emissions over the horizon $T$ are
+\begin{equation}
+E_{\text{CO}_2}=\int_0^T G(t)\,\text{CI}(t)\,dt,
+\label{eq:carbon}
+\end{equation}
+and the problem is to choose all $s_j$ to minimize~\eqref{eq:carbon} subject to the deadlines and to the capacity constraint $\sum_{j\,\text{running at}\,t} c_j\le H\,C$ for all $t$. Decisions are \emph{online}: when job $j$ arrives, only the jobs that arrived before it and \emph{forecasts} $\widehat{\text{CI}}(t)$, $\widehat{S}(t)$ are known. Because the problem contains capacity-constrained machine scheduling as a special case, we use a fast heuristic.
+
+\section{RECAS: Renewable- and Carbon-Aware Scheduling}
+\label{sec:recas}
+RECAS divides time into slots $k$ of $\Delta t=15$~min and keeps a planning calendar $n_k$: the number of cores already promised to earlier jobs in slot $k$. Using a fluid consolidation model, the facility power when $n$ cores are busy is $\widetilde{P}(n)=\text{PUE}\,[\tfrac{n}{C}P_\text{max}+(H-\tfrac{n}{C})P_\text{sleep}]$, i.e.\ each core is charged its share of a host's idle and dynamic power.
+
+For a deferrable job and each candidate start $s$ (its arrival and every slot boundary up to $d_j-L_j$), RECAS computes the job's \emph{marginal} grid energy in each slot it would occupy,
+\begin{equation}
+\Delta G_k=\big[\widetilde{P}(n_k+c_j)-\widehat{S}_k\big]^+-\big[\widetilde{P}(n_k)-\widehat{S}_k\big]^+,
+\end{equation}
+and its marginal carbon $\text{cost}(s)=\sum_k \Delta G_k\,\Delta t\,\widehat{\text{CI}}_k$. A candidate is rejected if any slot would exceed $(1-\eta)HC$ cores, where the headroom $\eta=10\%$ is reserved for urgent jobs that arrive later. RECAS picks the cheapest start (ties go to the earliest) and adds the job to the calendar (Alg.~\ref{alg:recas}). Urgent jobs start on arrival and are also added to the calendar.
+
+Three properties follow. (1) While a slot still has unused on-site solar, $\Delta G_k\approx 0$, so the slot is free; once earlier jobs have used the solar, the same slot becomes expensive. This prevents herding into the sunniest hour (Fig.~\ref{fig:example}). (2) When there is no solar, $\text{cost}(s)$ is proportional to $\sum_k\widehat{\text{CI}}_k$ and RECAS behaves like CI-greedy shifting~\cite{wiesner2021}. (3) The capacity cap keeps the plan feasible, so shifted jobs do not delay each other or urgent jobs. Planning one job costs $O(N_s\,L_j/\Delta t)$ for $N_s$ candidate starts; 4,900 jobs per week are planned in milliseconds.
+
+\begin{algorithm}[t]
+\caption{RECAS planning of an arriving job $j$}
+\label{alg:recas}
+\begin{algorithmic}[1]
+\Require calendar $n_k$, forecasts $\widehat{\text{CI}}_k,\widehat{S}_k$, headroom $\eta$
+\If{$j$ is urgent} \State $s_j \gets a_j$
+\Else
+  \State $best\gets\infty$, $s_j\gets a_j$
+  \For{$s \in \{a_j\}\cup\{k\Delta t : a_j < k\Delta t \le d_j-L_j\}$}
+    \State $cost\gets 0$
+    \For{each slot $k$ overlapped by $[s,s+L_j)$}
+      \If{$n_k+c_j>(1-\eta)HC$} \State $cost\gets\infty$; \textbf{break} \EndIf
+      \State $cost \mathrel{+}= \Delta G_k \cdot \Delta t \cdot \widehat{\text{CI}}_k$
+    \EndFor
+    \If{$cost<best$} \State $best\gets cost$, $s_j\gets s$ \EndIf
+  \EndFor
+\EndIf
+\State $n_k \mathrel{+}= c_j$ for every slot $k$ in $[s_j, s_j+L_j)$
+\State \Return $s_j$
+\end{algorithmic}
+\end{algorithm}
+
+
+\section{Implementation in CloudSim Plus}
+\label{sec:impl}
+Fig.~\ref{fig:arch} shows the architecture. We use CloudSim~Plus~8.5.7~\cite{silvafilho2017} with Java~21.
+
+\textbf{Data center.} \texttt{DatacenterSimple} with 10 \texttt{HostSimple} hosts of 32 cores (1000 MIPS each) and \texttt{PowerModelHostSimple} (140~W idle, 350~W peak). Each host runs one host-sized VM with a space-shared cloudlet scheduler, so each job is a \texttt{Cloudlet} that occupies exactly $c_j$ cores for $L_j$.
+
+\textbf{CarbonAwareBroker} extends \texttt{DatacenterBrokerSimple}. At start-up it schedules a custom \texttt{JOB\_RELEASE} event for every job at its planned start $s_j$. On release, the job is placed on the first host with enough free cores (consolidation; FIFO instead picks the host with the most free cores). If no host has room, the job waits in a queue that is retried, with back-filling, whenever a cloudlet finishes.
+
+\textbf{CarbonMeter} is driven by the cloudlets' start and finish events. Between two events the busy cores, and therefore power, are constant; the meter integrates facility power, subtracts on-site solar and multiplies grid energy by the \emph{actual} CI, splitting intervals at hour boundaries. Using the actual signal for accounting and only the forecast for planning means forecast errors show up in the results.
+
+\textbf{Pipeline.} A Python script turns the raw data into hourly series; a Java \texttt{ExperimentRunner} executes all runs in parallel (each with its own \texttt{CloudSimPlus} instance); a second script produces all figures and tables. All 1,180 runs take 180~s on a laptop. Code and data are in our repository.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\textbf{Carbon and solar data.} We use the hourly-averaged 2020 CI and solar production data for Germany (DE), Great Britain (GB), France (FR) and California (CA) published with~\cite{wiesner2021}, derived from ENTSO-E~\cite{entsoe} and CAISO~\cite{caiso}. Table~\ref{tab:regions} shows how different the regions are: France is low-carbon and flat (nuclear), while California has the strongest solar-driven daily swing. Each run uses a random week of 2020 chosen by its seed; all policies and regions see the same week and workload for the same seed.
+
+\begin{table}[t]
+\caption{Grid characteristics in 2020}
+\label{tab:regions}
+\centering
+\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Region & Mean CI & Daily range & Rel.\ range & Solar cf \\
+ & (g/kWh) & (g/kWh) & (\%) & (mean) \\
+\midrule
+Germany (DE) & 313 & 133 & 45 & 0.16 \\
+Great Britain (GB) & 213 & 113 & 55 & 0.14 \\
+France (FR) & 56 & 18 & 34 & 0.20 \\
+California (CA) & 280 & 149 & 56 & 0.29 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Workload.} Jobs arrive as a Poisson process over 7 days. They use 1/2/4/8 cores (40/30/20/10\%) and run for a log-normal time (median 1.5~h, clipped to 15~min--12~h). By default 60\% of jobs are deferrable with 12~h slack, the offered load is 50\% of all cores (about 4,990 jobs per week), the PV peak equals 50\% of IT peak power (1.75~kW), PUE is 1.2 and sleeping hosts draw 10~W (Table~\ref{tab:params}).
+
+\begin{table}[t]
+\caption{Simulation parameters (defaults in bold)}
+\label{tab:params}
+\centering
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Values \\
+\midrule
+Hosts $\times$ cores & 10 $\times$ 32, 1000 MIPS/core \\
+Host power & 140~W idle, 350~W peak, 10~W sleep \\
+PUE & 1.2 \\
+Deferrable share & 60\% \\
+Slack (deferrable) & 2, 4, 8, \textbf{12}, 24 h \\
+Load & 0.3, \textbf{0.5}, 0.7, 0.85 \\
+Forecast error $\sigma$ & \textbf{0}, 0.1, 0.2, 0.3 \\
+PV peak / IT peak & 0, 0.25, \textbf{0.5}, 1.0 \\
+Planning slot, headroom & 15 min, 10\% \\
+Seeds (random weeks) & 10 (E1), 5 (E2--E5) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Policies.} (1) \emph{FIFO}: start on arrival, spread jobs over hosts, idle hosts stay on. (2) \emph{Energy-aware (EA)}: start on arrival, first-fit consolidation, idle hosts sleep, as in~\cite{beloglazov2012}. (3) \emph{Grid-greedy}: EA plus shifting each deferrable job to the window with the lowest forecast CI~\cite{wiesner2021}. (4) \emph{RECAS}. Policies 2--4 share the same placement and sleep policy, so EA$\to$greedy isolates the effect of temporal shifting and greedy$\to$RECAS the effect of renewable- and capacity-awareness.
+
+\textbf{Metrics and experiments.} We report emissions~\eqref{eq:carbon}, facility energy, on-site solar used, waiting delay $s_j-a_j$ (measured in CloudSim, including queueing) and the share of jobs finishing after their deadline. All policies are measured over the same window (until the last deadline). E1 compares all policies in all regions (10 seeds); E2--E5 vary slack, forecast error (multiplicative Gaussian noise per hour), load and PV size (5 seeds).
+
+\section{Results}
+\label{sec:results}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_main.pdf}
+\caption{E1 main results (mean $\pm$ std over 10 weeks). (a) Emissions relative to FIFO. (b) Share of all jobs (bars) and of urgent jobs (black marks) that miss their deadline; FIFO and energy-aware miss none.}
+\label{fig:main}
+\end{figure*}
+
+\begin{table*}[t]
+\caption{E1 results per region: mean over 10 random weeks of 2020 (change in emissions relative to FIFO and to energy-aware)}
+\label{tab:main}
+\centering
+\footnotesize
+\begin{tabular}{@{}llrrrrrrrr@{}}
+\toprule
+Region & Policy & Carbon (kg) & vs FIFO & vs EA & Energy (kWh) & Solar used (kWh) & Delay (h) & Missed (\%) & Urgent missed (\%) \\
+\midrule
+\csname @@input\endcsname table_main.tex
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+
+
+\subsection{Main comparison (E1)}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_timeline_CA.pdf}
+\caption{One simulated week in California. Top: grid CI and on-site solar. Bottom: busy cores. Both shifting policies move load into the solar hours; grid-greedy hits the 320-core capacity for hours (queueing, missed deadlines), while RECAS plans up to 90\% and leaves the rest for urgent jobs.}
+\label{fig:timeline}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_sensitivity.pdf}
+\caption{Sensitivity (E2--E5): carbon reduction of grid-greedy (dashed) and RECAS (solid) relative to the energy-aware baseline, mean over 5 weeks.}
+\label{fig:sens}
+\end{figure*}
+Fig.~\ref{fig:main} and Table~\ref{tab:main} show the main results. Consolidation and sleeping hosts alone (EA) cut energy by 24\% (526$\to$401~kWh) and carbon by 25--26\% in every region; this is the largest single step and confirms that energy efficiency remains the first lever. Temporal shifting adds a further reduction that depends strongly on the grid: 12.2\% in California, 5.9\% in Germany, 3.4\% in Great Britain and only 0.7\% in France. This ordering follows the daily CI range in Table~\ref{tab:regions}, consistent with~\cite{sukprasert2024,wiesner2021}.
+
+RECAS and grid-greedy achieve statistically indistinguishable emissions (the paired difference is within $\pm$0.7\% and inside one standard deviation in every region), but they differ sharply in service quality. Grid-greedy misses the deadline of 5.8\% of all jobs and 11.4\% of urgent jobs, because deferred jobs pile into the same clean hours and fill the data center. RECAS misses 0.7\% and 1.3\%, i.e.\ about 8$\times$ fewer, at the cost of 0.4--1.3~h more average delay for deferrable jobs (still far inside their 12~h slack).
+
+
+Fig.~\ref{fig:timeline} explains why. Without shifting, load follows the arrivals (blue). Both carbon-aware policies concentrate load in the midday solar trough; grid-greedy saturates all 320 cores for several hours each day, while RECAS fills the clean hours only up to its planning cap and then spills into the next-best hours.
+
+
+
+\subsection{Sensitivity (E2--E5)}
+\textbf{Slack (Fig.~\ref{fig:sens}a).} Savings grow with flexibility: in California from $\approx$0\% with 2~h slack to 13\% with 12~h and 17\% (RECAS) with 24~h. With short slack, shifting can even \emph{increase} emissions slightly (up to 3--5\% in France), because concentrating load raises energy by 1--4\% through less efficient packing, which a small CI gain cannot compensate.
+
+\textbf{Forecast error (Fig.~\ref{fig:sens}b).} With $\sigma=0.3$ the benefit of shifting shrinks in all regions and turns negative except in California. Our noise is independent per hour, which is pessimistic compared with real forecasts~\cite{maji2022}. RECAS degrades more gracefully than greedy in three of four regions (e.g.\ 7.5\% vs 5.8\% in California, $-3.1$\% vs $-5.1$\% in France), because its decisions also depend on solar and capacity, not only on the noisy CI ranking.
+
+\textbf{Load (Fig.~\ref{fig:sens}c).} Higher load leaves less spare capacity in clean hours, so savings fall (California: 16\% at 30\% load, 6\% at 85\%). Capacity-awareness matters most here: grid-greedy misses 14.4\% and 23.2\% of deadlines at 70\% and 85\% load, RECAS 5.7\% and 13.0\%. At very high load, urgent jobs exceed the 10\% headroom, which suggests adapting $\eta$ to load.
+
+\textbf{On-site solar (Fig.~\ref{fig:sens}d).} This is where renewable-awareness pays off. With PV equal to IT peak power, RECAS outperforms greedy in every region: 23.5\% vs 22.6\% (CA), 8.7\% vs 8.0\% (DE), 5.7\% vs 4.0\% (GB) and 3.8\% vs $-8.5$\% (FR). In France, greedy follows the grid CI into hours where the solar is already consumed and loses, while RECAS fills the unused solar. Without PV, RECAS is 0.9--1.3 points below greedy because its capacity cap forgoes some clean hours.
+
+\section{Discussion and Limitations}
+\textbf{Takeaways.} (i) Energy efficiency (consolidation and sleeping) brings the largest reduction and should come first. (ii) Temporal shifting adds 3--12\% on grids with a daily CI cycle and almost nothing on flat grids. (iii) CI-only shifting creates herding; accounting for capacity keeps almost the same savings with 8$\times$ fewer deadline misses. (iv) On-site solar changes which hours are clean for a \emph{specific} data center, so the marginal grid draw, not the grid CI alone, is the right signal.
+
+\textbf{Limitations.} Results come from simulation of a 10-host data center with a synthetic Poisson workload; host wake-up latency and energy, network and storage, job interruption (pause/resume~\cite{lechowicz2023}), spatial shifting across regions, batteries and embodied carbon~\cite{acun2023} are not modelled. CI is an average, not marginal, emission factor. Forecast noise is i.i.d.\ per hour. Planning uses a fluid power model, while execution uses first-fit placement, which explains some deviation between plan and execution.
+
+\section{Conclusion}
+We presented RECAS, a renewable- and carbon-aware scheduler for deferrable batch jobs, and an open CloudSim~Plus extension with a carbon-aware broker and carbon meter. With real 2020 data for four regions, RECAS cuts emissions by 27--35\% relative to FIFO and by up to 12\% relative to an energy-aware baseline, matches the savings of CI-greedy shifting while missing about 8$\times$ fewer deadlines, and beats greedy shifting when on-site solar is large. Future work includes adaptive headroom, realistic forecast models, pause-and-resume jobs, batteries and combined temporal and spatial shifting.
+
+\section*{Acknowledgment and Use of Generative AI}
+In accordance with the course rules, we acknowledge that a generative AI assistant was used for literature search, for drafting parts of this report, and to help implement the simulator and plotting scripts under our direction. All design decisions, experiment choices and conclusions were reviewed by the authors, who checked the code, the results and the references. Carbon-intensity and solar datasets are from Wiesner et al.~\cite{wiesner2021}.
+
+\begin{thebibliography}{99}
+\footnotesize
+\bibitem{iea2025} International Energy Agency, ``Energy and AI,'' IEA, Paris, 2025.
+\bibitem{masanet2020} E.~Masanet, A.~Shehabi, N.~Lei, S.~Smith, and J.~Koomey, ``Recalibrating global data center energy-use estimates,'' \emph{Science}, vol.~367, no.~6481, pp.~984--986, 2020.
+\bibitem{wiesner2021} P.~Wiesner, I.~Behnke, D.~Scheinert, K.~Gontarska, and L.~Thamsen, ``Let's wait awhile: How temporal workload shifting can reduce carbon emissions in the cloud,'' in \emph{Proc. 22nd Int. Middleware Conf.}, ACM, 2021, doi: 10.1145/3464298.3493399.
+\bibitem{radovanovic2023} A.~Radovanovi\'{c} \emph{et al.}, ``Carbon-aware computing for datacenters,'' \emph{IEEE Trans. Power Syst.}, vol.~38, no.~2, pp.~1270--1280, 2023.
+\bibitem{sukprasert2024} T.~Sukprasert, A.~Souza, N.~Bashir, D.~Irwin, and P.~Shenoy, ``On the limitations of carbon-aware temporal and spatial workload shifting in the cloud,'' in \emph{Proc. 19th European Conf. Computer Systems (EuroSys)}, ACM, 2024.
+\bibitem{hanafy2023} W.~A.~Hanafy, Q.~Liang, N.~Bashir, D.~Irwin, and P.~Shenoy, ``CarbonScaler: Leveraging cloud workload elasticity for optimizing carbon-efficiency,'' \emph{Proc. ACM Meas. Anal. Comput. Syst.}, vol.~7, no.~3, 2023.
+\bibitem{souza2023ecovisor} A.~Souza \emph{et al.}, ``Ecovisor: A virtual energy system for carbon-efficient applications,'' in \emph{Proc. 28th ACM Int. Conf. Architectural Support for Programming Languages and Operating Systems (ASPLOS)}, 2023.
+\bibitem{lechowicz2023} A.~Lechowicz \emph{et al.}, ``The online pause and resume problem: Optimal algorithms and an application to carbon-aware load shifting,'' \emph{Proc. ACM Meas. Anal. Comput. Syst.}, vol.~7, no.~3, 2023.
+\bibitem{goiri2011greenslot} \'{I}.~Goiri \emph{et al.}, ``GreenSlot: Scheduling energy consumption in green datacenters,'' in \emph{Proc. Int. Conf. High Performance Computing, Networking, Storage and Analysis (SC)}, 2011.
+\bibitem{goiri2012greenhadoop} \'{I}.~Goiri \emph{et al.}, ``GreenHadoop: Leveraging green energy in data-processing frameworks,'' in \emph{Proc. 7th ACM European Conf. Computer Systems (EuroSys)}, 2012.
+\bibitem{liu2012} Z.~Liu \emph{et al.}, ``Renewable and cooling aware workload management for sustainable data centers,'' in \emph{Proc. ACM SIGMETRICS}, 2012.
+\bibitem{acun2023} B.~Acun \emph{et al.}, ``Carbon Explorer: A holistic framework for designing carbon aware datacenters,'' in \emph{Proc. 28th ACM ASPLOS}, 2023.
+\bibitem{bashir2021} N.~Bashir \emph{et al.}, ``Enabling sustainable clouds: The case for virtualizing the energy system,'' in \emph{Proc. ACM Symp. Cloud Computing (SoCC)}, 2021.
+\bibitem{beloglazov2012} A.~Beloglazov, J.~Abawajy, and R.~Buyya, ``Energy-aware resource allocation heuristics for efficient management of data centers for cloud computing,'' \emph{Future Gener. Comput. Syst.}, vol.~28, no.~5, pp.~755--768, 2012.
+\bibitem{calheiros2011} R.~N.~Calheiros, R.~Ranjan, A.~Beloglazov, C.~A.~F.~De~Rose, and R.~Buyya, ``CloudSim: A toolkit for modeling and simulation of cloud computing environments and evaluation of resource provisioning algorithms,'' \emph{Softw. Pract. Exper.}, vol.~41, no.~1, pp.~23--50, 2011.
+\bibitem{silvafilho2017} M.~C.~Silva~Filho, R.~L.~Oliveira, C.~C.~Monteiro, P.~R.~M.~In\'{a}cio, and M.~M.~Freire, ``CloudSim Plus: A cloud computing simulation framework pursuing software engineering principles for improved modularity, extensibility and correctness,'' in \emph{Proc. IFIP/IEEE Symp. Integrated Network and Service Management (IM)}, 2017, pp.~400--406.
+\bibitem{kliazovich2012} D.~Kliazovich, P.~Bouvry, and S.~U.~Khan, ``GreenCloud: A packet-level simulator of energy-aware cloud computing data centers,'' \emph{J. Supercomput.}, vol.~62, no.~3, pp.~1263--1283, 2012.
+\bibitem{maji2022} D.~Maji, P.~Shenoy, and R.~K.~Sitaraman, ``CarbonCast: Multi-day forecasting of grid carbon intensity,'' in \emph{Proc. 9th ACM Int. Conf. Systems for Energy-Efficient Buildings, Cities, and Transportation (BuildSys)}, 2022.
+\bibitem{entsoe} ENTSO-E, ``Transparency Platform.'' [Online]. Available: \url{https://transparency.entsoe.eu/}
+\bibitem{caiso} California ISO, ``Today's Outlook and historical data.'' [Online]. Available: \url{https://www.caiso.com/}
+\end{thebibliography}
+
+\end{document}
