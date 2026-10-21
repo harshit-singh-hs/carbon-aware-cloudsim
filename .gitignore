@@ -1,0 +1,10 @@
+simulator/target/
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+report/*.aux
+report/*.log
+report/*.out
+report/*.bbl
+report/*.blg
