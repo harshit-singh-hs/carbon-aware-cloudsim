@@ -189,5 +189,6 @@ export PATH="$JAVA_HOME/bin:/d/CC Research/tools/maven/apache-maven-3.9.9/bin:$P
 
 ## 10. Before submitting
 
-- Fill in department, institute, city and Phalak's email in `report/main.tex` (the `{{...}}` placeholders) and the GitHub link on the last slide.
+- Fill in department, institute, city and Phalak's email in `report/main.tex` (the `{{...}}` placeholders).
+- The GitHub repository (github.com/harshit-singh-hs/carbon-aware-cloudsim) is private: make it public or invite your professor before submitting the link.
 - Check every reference on Google Scholar (author lists, volume and page numbers).

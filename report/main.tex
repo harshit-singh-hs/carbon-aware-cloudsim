@@ -174,7 +174,7 @@ Fig.~\ref{fig:arch} shows the architecture. We use CloudSim~Plus~8.5.7~\cite{sil
 
 \textbf{Validation.} An independent Python re-implementation of both shifting policies and of the energy and carbon accounting reproduces \N{valid_match_min}\% of the planned start times and the hourly energy and carbon of the CloudSim~Plus runs; no host ever exceeds its 32 cores, and job runtimes deviate from their durations by at most \N{valid_runtime_dev}~s (CloudSim's clock granularity).
 
-\textbf{Pipeline.} Python scripts prepare the grid data and the trace; a Java \texttt{ExperimentRunner} executes all runs in parallel (each with its own \texttt{CloudSimPlus} instance); further scripts validate the runs and produce every figure, table and number in this paper. All \N{runs_total} runs take \N{run_seconds}~s on a laptop.
+\textbf{Pipeline.} Python scripts prepare the grid data and the trace; a Java \texttt{ExperimentRunner} executes all runs in parallel (each with its own \texttt{CloudSimPlus} instance); further scripts validate the runs and produce every figure, table and number in this paper. All \N{runs_total} runs take \N{run_seconds}~s on a laptop. Code: \url{https://github.com/harshit-singh-hs/carbon-aware-cloudsim}.
 
 \section{Experimental Setup}
 \label{sec:setup}
@@ -290,7 +290,7 @@ The carbon-intensity and solar datasets are from Wiesner et al.~\cite{wiesner202
 
 \begin{thebibliography}{99}
 \footnotesize
-\bibitem{iea2025} International Energy Agency, ``Energy and AI,'' IEA, Paris, 2025. [Online]. Available: \url{https://www.iea.org/reports/energy-and-ai}
+\bibitem{iea2025} International Energy Agency, ``Energy and AI,'' IEA, Paris, 2025.
 \bibitem{masanet2020} E.~Masanet, A.~Shehabi, N.~Lei, S.~Smith, and J.~Koomey, ``Recalibrating global data center energy-use estimates,'' \emph{Science}, vol.~367, no.~6481, pp.~984--986, 2020, doi: 10.1126/science.aba3758.
 \bibitem{wiesner2021} P.~Wiesner, I.~Behnke, D.~Scheinert, K.~Gontarska, and L.~Thamsen, ``Let's wait awhile: How temporal workload shifting can reduce carbon emissions in the cloud,'' in \emph{Proc. 22nd Int. Middleware Conf.}, ACM, 2021, pp.~260--272, doi: 10.1145/3464298.3493399.
 \bibitem{radovanovic2023} A.~Radovanovi\'{c} \emph{et al.}, ``Carbon-aware computing for datacenters,'' \emph{IEEE Trans. Power Syst.}, vol.~38, no.~2, pp.~1270--1280, 2023, doi: 10.1109/TPWRS.2022.3173250.
@@ -310,8 +310,8 @@ The carbon-intensity and solar datasets are from Wiesner et al.~\cite{wiesner202
 \bibitem{maji2022} D.~Maji, P.~Shenoy, and R.~K.~Sitaraman, ``CarbonCast: Multi-day forecasting of grid carbon intensity,'' in \emph{Proc. 9th ACM Int. Conf. Systems for Energy-Efficient Buildings, Cities, and Transportation (BuildSys)}, 2022, pp.~198--207, doi: 10.1145/3563357.3564079.
 \bibitem{alibaba2018} Alibaba Group, ``Alibaba cluster trace program: cluster-trace-v2018.'' [Online]. Available: \url{https://github.com/alibaba/clusterdata}
 \bibitem{guo2019} J.~Guo, Z.~Chang, S.~Wang, H.~Ding, Y.~Feng, L.~Mao, and Y.~Bao, ``Who limits the resource efficiency of my datacenter: An analysis of Alibaba datacenter traces,'' in \emph{Proc. IEEE/ACM Int. Symp. Quality of Service (IWQoS)}, 2019, pp.~1--10, doi: 10.1145/3326285.3329074.
-\bibitem{entsoe} ENTSO-E, ``Transparency Platform.'' [Online]. Available: \url{https://transparency.entsoe.eu/}
-\bibitem{caiso} California ISO, ``Today's Outlook and historical data.'' [Online]. Available: \url{https://www.caiso.com/}
+\bibitem{entsoe} ENTSO-E Transparency Platform, \url{https://transparency.entsoe.eu}
+\bibitem{caiso} California ISO, \url{https://www.caiso.com}
 \end{thebibliography}
 
 \end{document}

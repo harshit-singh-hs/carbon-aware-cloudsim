@@ -309,7 +309,7 @@ s.addText(`Same carbon savings as greedy shifting, ${N.ratio_miss_greedy}× fewe
 s.addText([
   { text: "Future work: load-adaptive headroom · realistic forecasts · pause-and-resume jobs · batteries · spatial shifting", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 8 } },
-  { text: "Code, data and results: {GitHub link}", options: { breakLine: true } },
+  { text: "Code, data and results: github.com/harshit-singh-hs/carbon-aware-cloudsim", options: { breakLine: true } },
   { text: "Thank you. Questions?", options: { bold: true } },
 ], { placeholder: "body" });
 s.addNotes(`To conclude: with real grid data and real Alibaba jobs, RECAS cuts emissions by ${N.recas_vs_fifo_min} to ${N.recas_vs_fifo_max} percent compared with FIFO and by ${N.recas_vs_ea_min} to ${N.recas_vs_ea_max} percent compared with an energy-aware baseline, stays within ${N.recas_minus_greedy_max} points of greedy carbon-aware shifting, and misses ${N.ratio_miss_greedy} times fewer deadlines. Future work: adapt the headroom to load, use realistic forecasts, allow jobs to pause and resume, add batteries, and combine time and location shifting. Thank you; we are happy to take questions.`);
