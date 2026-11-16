@@ -101,7 +101,7 @@ txt(s, "California, 9–11 June 2020 (real data)", { x: 0.5, y: 4.0, w: 5.3, h: 
 const stats = [
   ["≈1.5 %", "of world electricity used by data centers in 2024 (IEA)"],
   [`${N.ci_range_CA} g/kWh`, "average daily swing of grid carbon intensity, California 2020"],
-  ["0 kWh", "extra energy needed to move a job: only the gCO₂ per kWh changes"],
+  ["Same kWh", "a shifted job uses the same energy: only the gCO₂ per kWh changes"],
 ];
 stats.forEach(([big, small], i) => {
   const y = 1.15 + i * 1.3;
@@ -142,7 +142,7 @@ const rw = [
   ["Beloglazov et al. 2012", "energy only (consolidation)", "yes", "CloudSim"],
   ["GreenSlot / GreenHadoop 2011–12", "on-site solar", "yes", "prototype"],
   ["Liu et al. 2012", "renewables + cooling", "yes", "trace optimization"],
-  ["Wiesner et al. 2021", "grid CI forecast", "per job", "trace simulation"],
+  ["Wiesner et al. 2021", "grid CI forecast", "not modelled", "trace simulation"],
   ["Google CICS 2023", "grid CI forecast", "cluster", "production"],
   ["CarbonScaler 2023", "grid CI", "elastic", "prototype"],
   ["RECAS (ours)", "grid CI + on-site solar", "per 15-min slot", "CloudSim Plus"],
@@ -164,6 +164,95 @@ txt(s, [
 ], { x: 0.6, y: 4.95, w: 8.8, h: 0.3, fontSize: 13 });
 s.addNotes(`This is one real decision from our California simulation: job ${N.ex_job}, ${N.ex_cores} cores, ${N.ex_duration_min} minutes. Panel 1: grid-greedy picks the lowest carbon-intensity window, starting at ${N.ex_greedy_start}. Panel 2: but jobs that arrived earlier have already planned most of the solar around that time. Panel 3: RECAS computes the job's marginal carbon for every possible start, meaning how much extra grid energy the data center would draw because of this job, times the forecast carbon intensity. At ${N.ex_recas_start} unused solar covers the job, so the cost is ${N.ex_recas_g} grams instead of ${N.ex_greedy_g}. RECAS also skips slots that would use more than 90 percent of cores, keeping headroom for urgent jobs.`);
 
+// ---------------- RECAS step by step
+s = slideOf("CONTENT", "Design");
+s.addText("How RECAS decides, step by step", { placeholder: "title" });
+const flow = [
+  ["1", "Job arrives", "Urgent job: start now. Deferrable job: go to step 2."],
+  ["2", "List the options", "Every start time, 15 minutes apart, up to the latest start that still meets the deadline."],
+  ["3", "Cost each", "Extra grid energy this job would cause × forecast CI. Skip slots above 90 % of cores."],
+  ["4", "Pick one", "Choose the cheapest start (earliest if tied) and write the job's cores into the calendar."],
+];
+flow.forEach(([n, h, b], i) => {
+  const x = 0.5 + i * 2.3;
+  card(s, x, 1.1, 2.1, 2.25, "Step card " + n);
+  badge(s, x + 0.15, 1.25, n, C.accent4, "Flow badge " + n);
+  txt(s, h, { x: x + 0.75, y: 1.33, w: 1.3, h: 0.4, fontSize: 14, bold: true, color: C.text2 });
+  txt(s, b, { x: x + 0.15, y: 1.92, w: 1.8, h: 1.35, fontSize: 12 });
+  if (i < 3) s.addShape(pres.shapes.LINE, { x: x + 2.1, y: 2.22, w: 0.2, h: 0, line: { color: C.text1, width: 1.5, endArrowType: "triangle" }, objectName: "Flow arrow " + n });
+});
+card(s, 0.5, 3.6, 4.4, 1.45, "Greedy question card", C.background1);
+s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.5, y: 3.6, w: 4.4, h: 1.45, fill: { color: C.background1 }, line: { color: "D3DCD7", width: 1 }, rectRadius: 0.08, objectName: "Greedy question border" });
+txt(s, "Grid-greedy asks", { x: 0.7, y: 3.72, w: 4.0, h: 0.3, fontSize: 12, bold: true, color: C.accent5 });
+txt(s, "\"When is the grid cleanest?\"", { x: 0.7, y: 4.02, w: 4.0, h: 0.4, fontSize: 16, bold: true, fontFace: THEME.headFontFace });
+txt(s, "Same answer for every job, so they all pile into the same hours.", { x: 0.7, y: 4.5, w: 4.0, h: 0.5, fontSize: 12 });
+card(s, 5.1, 3.6, 4.4, 1.45, "RECAS question card");
+txt(s, "RECAS asks", { x: 5.3, y: 3.72, w: 4.0, h: 0.3, fontSize: 12, bold: true, color: C.accent1 });
+txt(s, "\"When does this job add least carbon?\"", { x: 5.3, y: 4.02, w: 4.1, h: 0.4, fontSize: 16, bold: true, fontFace: THEME.headFontFace });
+txt(s, "The answer changes as solar and cores get used up, so jobs spread out.", { x: 5.3, y: 4.5, w: 4.0, h: 0.5, fontSize: 12 });
+s.addNotes("RECAS handles each job when it arrives. Step one: an urgent job starts immediately. Step two: for a deferrable job, RECAS lists every possible start time, 15 minutes apart, up to the latest start that still meets the deadline. Step three: for each option it computes the marginal carbon: the extra grid energy the data center would draw because of this job, multiplied by the forecast carbon intensity. Slots that would use more than 90 percent of the cores are skipped, which keeps headroom for urgent jobs. Step four: it picks the cheapest start and reserves the job's cores in its planning calendar, so the next job sees them. The key difference from grid-greedy is the question. Greedy asks when the grid is cleanest, which has the same answer for every job. RECAS asks when this job adds the least carbon in this data center, and that answer changes as solar and capacity are used up.");
+
+// ---------------- the four policies
+s = slideOf("CONTENT", "Design");
+s.addText("Four policies, each adding one idea", { placeholder: "title" });
+const ph = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 } } });
+const polRows = [
+  ["FIFO", "on arrival", "spread over all hosts", "stay on", "the starting point"],
+  ["Energy-aware", "on arrival", "first-fit (pack)", "sleep", "+ consolidation"],
+  ["Grid-greedy", "lowest forecast grid CI", "first-fit (pack)", "sleep", "+ shifting in time"],
+  ["RECAS (ours)", "lowest marginal carbon, ≤ 90 % of cores", "first-fit (pack)", "sleep", "+ on-site solar and capacity"],
+];
+s.addTable([[ph("Policy"), ph("When a deferrable job starts"), ph("Placement"), ph("Idle hosts"), ph("What it adds")]].concat(
+  polRows.map((r, i) => r.map((c, j) => ({ text: c, options: { bold: j === 0 || i === 3, color: i === 3 ? C.accent1 : C.text1,
+    fill: { color: i % 2 ? C.background2 : C.background1 } } })))),
+  { x: 0.5, y: 1.1, w: 9, colW: [1.55, 2.6, 1.75, 1.1, 2.0], fontSize: 13, rowH: 0.55, border: { type: "none" }, valign: "middle", objectName: "Policy table" });
+card(s, 0.5, 4.05, 9, 0.95, "Ablation note card");
+txt(s, [
+  { text: "Why this chain: ", options: { bold: true, color: C.text2 } },
+  { text: "each step changes one thing, so the difference between two neighbours shows what that one idea is worth. Urgent jobs always start on arrival in every policy." },
+], { x: 0.7, y: 4.17, w: 8.6, h: 0.75, fontSize: 13 });
+s.addNotes("We compare four policies, and each one adds exactly one idea to the previous one. FIFO runs every job on arrival, spreads jobs over all hosts and leaves idle hosts on. Energy-aware also runs on arrival but packs jobs onto few hosts and lets idle hosts sleep; this is the classic energy-saving approach. Grid-greedy adds shifting in time: each deferrable job moves to the window with the lowest forecast grid carbon intensity. RECAS adds on-site solar and capacity awareness. Because each step changes one thing, the gap between neighbours tells us how much consolidation, time shifting, and solar and capacity awareness are each worth.");
+
+// ---------------- pipeline (native shapes)
+s = slideOf("CONTENT", "Design");
+s.addText("The pipeline: from real data to results", { placeholder: "title" });
+const pipeRows = [
+  ["Real data", "what goes in", C.accent6, [
+    ["Grid data", "hourly carbon intensity and solar, 2020, four regions"],
+    ["Job trace", `Alibaba 2018 production cluster, ${N.trace_tasks} million task records`],
+    ["Prepare", `hourly series per region; ${N.trace_kept} jobs of 5 min to 24 h`]]],
+  [`Each run × ${N.runs_total}`, "all policies and regions", C.accent4, [
+    ["Sample and plan", `about ${N.jobs_per_week} real jobs; policy picks each start from forecasts`],
+    ["Simulate", "CloudSim Plus: release, place on 10 hosts × 32 cores, queue when full"],
+    ["Measure", "power × PUE − solar, × actual CI: kgCO₂, kWh, delay, misses"]]],
+  ["Evidence", "what comes out", C.accent1, [
+    ["Validate", `independent re-implementation reproduces ${N.valid_match_min} % of decisions`],
+    ["Analyse", `figures, tables and ${Object.keys(N).length} generated numbers`],
+    ["Deliver", "report, slides and README with no hand-typed results"]]],
+];
+let stageNo = 0;
+pipeRows.forEach(([rowName, rowSub, col, stages], r) => {
+  const y = 1.05 + r * 1.38;
+  txt(s, rowName, { x: 0.5, y: y + 0.3, w: 1.5, h: 0.3, fontSize: 13, bold: true, color: r ? col : C.text1 });
+  txt(s, rowSub, { x: 0.5, y: y + 0.6, w: 1.5, h: 0.3, fontSize: 10, italic: true, color: C.accent6 });
+  stages.forEach(([h, b], c) => {
+    stageNo += 1;
+    const x = 2.05 + c * 2.52;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w: 2.36, h: 1.14, fill: { color: r === 0 ? C.background1 : C.background2 },
+      line: { color: col, width: 1.25, dashType: r === 0 ? "dash" : "solid" }, rectRadius: 0.07, objectName: "Stage " + stageNo });
+    s.addShape(pres.shapes.OVAL, { x: x + 0.1, y: y + 0.1, w: 0.3, h: 0.3, fill: { color: r ? col : C.text1 }, line: { color: r ? col : C.text1 }, objectName: "Stage number " + stageNo });
+    s.addText(String(stageNo), { x: x + 0.1, y: y + 0.1, w: 0.3, h: 0.3, fontSize: 10, bold: true, color: C.background1, align: "center", valign: "middle", margin: 0, isTextBox: true, objectName: "Stage digit " + stageNo });
+    txt(s, h, { x: x + 0.48, y: y + 0.1, w: 1.8, h: 0.3, fontSize: 13, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: x + 0.12, y: y + 0.47, w: 2.14, h: 0.62, fontSize: 11 });
+    if (c < 2) {
+      if (r === 0 && c === 0) txt(s, "+", { x: x + 2.36, y: y + 0.4, w: 0.16, h: 0.3, fontSize: 14, bold: true, align: "center" });
+      else s.addShape(pres.shapes.LINE, { x: x + 2.36, y: y + 0.57, w: 0.16, h: 0, line: { color: C.text1, width: 1.5, endArrowType: "triangle" }, objectName: "Stage arrow " + stageNo });
+    }
+  });
+  if (r < 2) s.addShape(pres.shapes.LINE, { x: 5.75, y: y + 1.14, w: 0, h: 0.24, line: { color: C.text1, width: 1.5, endArrowType: "triangle" }, objectName: "Row arrow " + r });
+});
+s.addNotes(`This is the whole pipeline, and every stage is a script in our repository. Top row, the inputs: real grid data for 2020 and the real Alibaba job trace with ${N.trace_tasks} million task records. A preparation step turns them into hourly series and a list of ${N.trace_kept} jobs. Middle row, repeated for each of the ${N.runs_total} runs: we sample about ${N.jobs_per_week} real jobs, the policy plans each start time using only forecasts, CloudSim Plus executes the jobs on 10 hosts, and the carbon meter measures energy and carbon using the actual grid values. Bottom row, the evidence: an independent re-implementation checks the simulator and reproduces ${N.valid_match_min} percent of the decisions, then scripts produce every figure, table and number, so nothing in the report or these slides is typed by hand.`);
+
 // 6 ---------------- architecture
 s = slideOf("CONTENT", "Design");
 s.addText("System architecture", { placeholder: "title" });
@@ -182,9 +271,10 @@ steps.forEach(([n, h, b], i) => {
 });
 s.addNotes(`The architecture has four parts. One: real 2020 carbon-intensity and solar data for Germany, Great Britain, France and California, and real jobs from the Alibaba 2018 cluster trace, ${N.trace_kept} jobs, of which each run samples about ${N.jobs_per_week} per week. Two: the scheduler, which only sees forecasts, dashed arrows, and decides a start time for each job in arrival order. Three: CloudSim Plus executes the jobs through our CarbonAwareBroker on hosts with a linear power model. Four: the CarbonMeter charges the actual carbon intensity, so forecast errors show up in the results. ExperimentRunner repeats this ${N.runs_total} times.`);
 
-// 7 ---------------- implementation
-s = slideOf("CONTENT", "Design");
-s.addText("How it runs inside CloudSim Plus", { placeholder: "title" });
+// ---------------- backup slide, appended after the conclusion
+const backupSlide = () => {
+s = slideOf("CONTENT", "Backup");
+s.addText("Backup: how it runs inside CloudSim Plus", { placeholder: "title" });
 img(s, "fig_sequence.png", 0.4, 1.05, 5.7, "Sequence diagram");
 const impl = [
   ["CarbonAwareBroker", "extends DatacenterBrokerSimple; releases each job at its start time, first-fit placement, queue when full"],
@@ -198,6 +288,7 @@ impl.forEach(([h, b], i) => {
   txt(s, b, { x: 6.5, y: y + 0.42, w: 2.9, h: 0.7, fontSize: 12 });
 });
 s.addNotes(`Inside CloudSim Plus, our broker schedules a custom JOB_RELEASE event at each planned start. When it fires, the job is placed on the first host with enough free cores; if none, it waits in a queue that is retried whenever a job finishes. Each job is a Cloudlet. The Cloudlet start and finish events drive the CarbonMeter. To make sure the algorithms are correct, we re-implemented both shifting policies and the accounting independently in Python: they reproduce ${N.valid_match_min} percent of the planned start times and all hourly energy and carbon. The ${N.runs_total} simulations run in ${N.run_seconds} seconds.`);
+};
 
 // 8 ---------------- setup
 sec("Evaluation");
@@ -313,6 +404,9 @@ s.addText([
   { text: "Thank you. Questions?", options: { bold: true } },
 ], { placeholder: "body" });
 s.addNotes(`To conclude: with real grid data and real Alibaba jobs, RECAS cuts emissions by ${N.recas_vs_fifo_min} to ${N.recas_vs_fifo_max} percent compared with FIFO and by ${N.recas_vs_ea_min} to ${N.recas_vs_ea_max} percent compared with an energy-aware baseline, emits within ${N.recas_minus_greedy_max} percent of greedy carbon-aware shifting, and misses ${N.ratio_miss_greedy} times fewer deadlines. Future work: adapt the headroom to load, use realistic forecasts, allow jobs to pause and resume, add batteries, and combine time and location shifting. Thank you; we are happy to take questions.`);
+
+sec("Backup");
+backupSlide();
 
 (async () => {
   await pres.writeFile({ fileName: OUT });

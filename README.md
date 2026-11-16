@@ -6,6 +6,10 @@ Course research project. RECAS delays **deferrable batch jobs** into hours when 
 
 ![Architecture](figures/fig_architecture.png)
 
+## Pipeline
+
+![Pipeline](figures/fig_pipeline.png)
+
 ## Key results
 
 Mean of 10 random weeks of 2020, about 6,200 real Alibaba jobs per week, 1,180 runs in total. This section is generated from `results/numbers.json`.

@@ -324,6 +324,74 @@ def recas_example(region="CA"):
     return s
 
 
+# ------------------------------------------------------------------ 4. end-to-end pipeline
+def pipeline_stages():
+    """The nine pipeline stages with their real counts (shared wording for the figure and the slides)."""
+    import json
+    import pandas as pd
+    tr = pd.read_csv(ROOT / "data" / "processed" / "trace_summary.csv").iloc[0]
+    per_week = round(pd.read_csv(ROOT / "results" / "e1_main.csv").jobs.mean(), -2)
+    runs = sum(len(pd.read_csv(ROOT / "results" / f"{f}.csv")) for f in ["e1_main", "e2_slack", "e3_forecast", "e4_load", "e5_pv"])
+    v = pd.read_csv(ROOT / "results" / "validation.csv")
+    match = v["planned starts reproduced"].str.rstrip(" %").astype(float).min()
+    nj = ROOT / "results" / "numbers.json"
+    n_numbers = len(json.loads(nj.read_text(encoding="utf-8"))) if nj.exists() else None
+    rows = [
+        ("Real data", "what goes in", [
+            ("Grid data", "ENTSO-E, CAISO via Wiesner et al.", ["hourly carbon intensity and solar", "year 2020, four regions"]),
+            ("Job trace", "Alibaba cluster-trace-v2018", [f"{tr.trace_tasks / 1e6:.1f} million task records", "8 days of a production cluster"]),
+            ("Prepare", "prepare_data.py, prepare_trace.py", ["hourly CI + solar per region", f"{int(tr.kept_jobs):,} jobs of 5 min to 24 h"]),
+        ]),
+        (f"Each run  × {runs:,}", "all policies and regions", [
+            ("Sample and plan", "TraceWorkload, Schedulers", [f"about {per_week:,.0f} real jobs per week", "policy picks each start from forecasts"]),
+            ("Simulate", "CloudSim Plus + CarbonAwareBroker", ["release, place, queue when full", "10 hosts × 32 cores"]),
+            ("Measure", "CarbonMeter", ["power × PUE − solar, × actual CI", "kgCO₂, kWh, delay, missed deadlines"]),
+        ]),
+        ("Evidence", "what comes out", [
+            ("Validate", "validate.py", ["independent re-implementation", f"{match:.0f} % of decisions reproduced"]),
+            ("Analyse", "plots.py, report_numbers.py", ["figures and tables",
+                                                         f"{n_numbers} generated numbers" if n_numbers else "every quoted number generated"]),
+            ("Deliver", "LaTeX, PowerPoint", ["report, slides, README", "no hand-typed results"]),
+        ]),
+    ]
+    return rows
+
+
+def pipeline():
+    rows = pipeline_stages()
+    W, H = 1000, 560
+    s = Svg(W, H)
+    left, bw, bh, gx, gy, top = 170, 258, 140, 18, 40, 22
+    fills = [("#ffffff", MUTED, "5 3"), (ACC_FILL, ACC, None), ("#eef6f0", CLEAN, None)]
+    n = 0
+    for r, (name, sub, stages) in enumerate(rows):
+        y = top + r * (bh + gy)
+        fill, stroke, dash = fills[r]
+        s.text(14, y + 58, name, 16, "bold", color=stroke if r else INK)
+        s.text(14, y + 78, sub, 11.5, color=MUTED, italic=True)
+        for c, (title, tool, lines) in enumerate(stages):
+            n += 1
+            x = left + c * (bw + gx)
+            d = f' stroke-dasharray="{dash}"' if dash else ""
+            s.add(f'<rect x="{x}" y="{y}" width="{bw}" height="{bh}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.6"{d}/>')
+            s.add(f'<circle cx="{x + 24}" cy="{y + 27}" r="13" fill="{stroke if r else INK}"/>')
+            s.text(x + 24, y + 32, str(n), 14, "bold", anchor="middle", color="#ffffff")
+            s.text(x + 46, y + 33, title, 17, "bold")
+            s.text(x + 14, y + 58, tool, 12, color=MUTED, italic=True)
+            for i, ln in enumerate(lines):
+                s.text(x + 14, y + 86 + i * 22, ln, 14)
+            if c < 2 and not (r == 0 and c == 0):
+                s.arrow([(x + bw + 1, y + bh / 2), (x + bw + gx - 2, y + bh / 2)], width=2)
+            elif c == 0:  # grid data and job trace are two independent inputs
+                s.text(x + bw + gx / 2, y + bh / 2 + 7, "+", 20, "bold", anchor="middle")
+        if r < 2:  # wrap to the start of the next row
+            xe = left + 2 * (bw + gx) + bw / 2
+            ym = y + bh + gy / 2
+            s.arrow([(xe, y + bh + 1), (xe, ym), (left + bw / 2, ym), (left + bw / 2, y + bh + gy - 2)], width=2)
+    s.text(left, H - 14, "Every stage is a script in the repository: rerunning them reproduces all results exactly.", 12.5, color=MUTED)
+    return s
+
+
 # ------------------------------------------------------------------ export
 def browser():
     for p in [r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -353,3 +421,4 @@ if __name__ == "__main__":
     export("fig_architecture", architecture())
     export("fig_sequence", sequence())
     export("fig_recas_example", recas_example())
+    export("fig_pipeline", pipeline())

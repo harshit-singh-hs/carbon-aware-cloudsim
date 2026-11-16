@@ -99,7 +99,7 @@ Beloglazov~\cite{beloglazov2012} & energy only & yes & CloudSim \\
 GreenSlot~\cite{goiri2011greenslot} & on-site solar, price & yes & prototype, sim. \\
 GreenHadoop~\cite{goiri2012greenhadoop} & on-site solar & yes & Hadoop prototype \\
 Liu et al.~\cite{liu2012} & renewables, cooling & yes & trace optimization \\
-Wiesner et al.~\cite{wiesner2021} & grid CI forecast & per job & trace simulation \\
+Wiesner et al.~\cite{wiesner2021} & grid CI forecast & not modelled & trace simulation \\
 CICS~\cite{radovanovic2023} & grid CI forecast & cluster & production \\
 CarbonScaler~\cite{hanafy2023} & grid CI & elastic & prototype \\
 \textbf{RECAS (ours)} & \textbf{grid CI + on-site solar} & \textbf{per slot} & \textbf{CloudSim Plus} \\
@@ -224,7 +224,7 @@ Seeds (week + job sample) & 10 (E1), 5 (E2--E5) \\
 \end{tabular}
 \end{table}
 
-\textbf{Policies.} (1) \emph{FIFO}: start on arrival, spread jobs over hosts, idle hosts stay on. (2) \emph{Energy-aware (EA)}: start on arrival, first-fit consolidation, idle hosts sleep, as in~\cite{beloglazov2012}. (3) \emph{Grid-greedy}: EA plus shifting each deferrable job to the window with the lowest forecast CI~\cite{wiesner2021}. (4) \emph{RECAS}. Policies 2--4 share the same placement and sleep policy, so EA$\to$greedy isolates the effect of temporal shifting and greedy$\to$RECAS the effect of renewable- and capacity-awareness.
+\textbf{Policies.} (1) \emph{FIFO}: start on arrival, spread jobs over hosts, idle hosts stay on. (2) \emph{Energy-aware (EA)}: start on arrival, first-fit consolidation, idle hosts sleep, in the spirit of~\cite{beloglazov2012}. (3) \emph{Grid-greedy}: EA plus shifting each deferrable job to the window with the lowest forecast CI~\cite{wiesner2021}. (4) \emph{RECAS}. Policies 2--4 share the same placement and sleep policy, so EA$\to$greedy isolates the effect of temporal shifting and greedy$\to$RECAS the effect of renewable- and capacity-awareness.
 
 \textbf{Metrics and experiments.} We report emissions~\eqref{eq:carbon}, facility energy, on-site solar used, waiting delay $s_j-a_j$ (measured in CloudSim, including queueing) and the share of jobs finishing after their deadline. All policies are measured over the same window (until the last deadline). E1 compares all policies in all regions (10 seeds); E2--E5 vary slack, forecast error (multiplicative Gaussian noise per hour), load and PV size (5 seeds).
 

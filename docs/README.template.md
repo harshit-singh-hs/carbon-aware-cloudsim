@@ -6,6 +6,10 @@ Course research project. RECAS delays **deferrable batch jobs** into hours when 
 
 ![Architecture](figures/fig_architecture.png)
 
+## Pipeline
+
+![Pipeline](figures/fig_pipeline.png)
+
 ## Key results
 
 Mean of 10 random weeks of 2020, about {jobs_per_week} real Alibaba jobs per week, {runs_total} runs in total. This section is generated from `results/numbers.json`.
