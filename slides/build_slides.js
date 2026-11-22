@@ -89,7 +89,8 @@ s.addText("RECAS: Renewable- and Carbon-Aware Scheduling in Cloud Data Centers",
 s.addText([
   { text: "Shifting deferrable batch jobs into low-carbon hours, evaluated in CloudSim Plus with real grid data and real Alibaba jobs", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 8 } },
-  { text: "Harshit Singh  ·  Phalak Mehta", options: { bold: true } },
+  { text: "Harshit Singh  ·  Phalak Mehta", options: { bold: true, breakLine: true } },
+  { text: "Department of Mathematics and Data Science, IIIT Sri City", options: { fontSize: 14 } },
 ], { placeholder: "body" });
 s.addNotes("Good morning. Our project is about reducing the carbon footprint of cloud data centers without buying new hardware: we change WHEN batch jobs run. We call our scheduler RECAS, a Renewable- and Carbon-Aware Scheduler. Everything we show uses real data: real 2020 grid carbon intensity for four regions and real batch jobs from Alibaba's production cluster. I will explain the problem, our design, how we built it in CloudSim Plus, the results, and where the idea does not work.");
 
@@ -110,6 +111,25 @@ stats.forEach(([big, small], i) => {
   txt(s, small, { x: 6.35, y: y + 0.58, w: 3.0, h: 0.48, fontSize: 12, color: C.text1 });
 });
 s.addNotes(`The black line is real grid carbon intensity in California. A 3-hour job that arrives at 8 PM runs on the evening peak at ${N.mot_now} grams per kWh, shown in red. If its deadline is 24 hours later, it can wait ${N.mot_wait_h} hours until the next midday, when solar power brings the grid down to ${N.mot_later} grams, shown in green: ${N.mot_red_pct} percent less CO2. The energy is identical; only grams of CO2 per kWh change. Data centers already use about 1.5 percent of world electricity, so this matters.`);
+
+// 4 ---------------- related work
+s = slideOf("CONTENT", "Introduction");
+s.addText("Related work: at most two of three signals", { placeholder: "title" });
+const head = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 } } });
+const rw = [
+  ["Beloglazov et al. 2012", "energy only (consolidation)", "yes", "CloudSim"],
+  ["GreenSlot / GreenHadoop 2011–12", "on-site solar", "yes", "prototype"],
+  ["Liu et al. 2012", "renewables + cooling", "yes", "trace optimization"],
+  ["Wiesner et al. 2021", "grid CI forecast", "not modelled", "trace simulation"],
+  ["Google CICS 2023", "grid CI forecast", "cluster", "production"],
+  ["CarbonScaler 2023", "grid CI", "elastic", "prototype"],
+  ["RECAS (ours)", "grid CI + on-site solar", "per 15-min slot", "CloudSim Plus"],
+];
+s.addTable([[head("Work"), head("Signal used"), head("Capacity"), head("Evaluation")]].concat(
+  rw.map((r, i) => r.map((c) => ({ text: c, options: { bold: i === rw.length - 1, color: i === rw.length - 1 ? C.accent1 : C.text1,
+    fill: { color: i % 2 ? C.background2 : C.background1 } } })))),
+  { x: 0.5, y: 1.1, w: 9, colW: [2.9, 2.6, 1.6, 1.9], fontSize: 13, rowH: 0.42, border: { type: "none" }, valign: "middle", objectName: "Related work table" });
+s.addNotes("Energy-aware CloudSim work such as Beloglazov consolidates VMs but treats every kilowatt-hour as equal. GreenSlot and GreenHadoop use on-site solar. Wiesner et al. and Google's CICS use grid carbon intensity. Sukprasert et al., not in the table, show the limits of shifting. RECAS combines grid carbon intensity, on-site solar and capacity in one scheduler, in an open CloudSim Plus implementation.");
 
 // 3 ---------------- gap
 s = slideOf("CONTENT", "Introduction");
@@ -134,37 +154,8 @@ txt(s, [
 ], { x: 0.5, y: 3.98, w: 9, h: 1.15, fontSize: 14, paraSpaceAfter: 4 });
 s.addNotes("Existing temporal-shifting work mostly uses the grid carbon intensity alone. When many jobs follow the same forecast, they all move to the same hours. That causes three problems: herding, ignoring the data center's own solar, and overloading capacity so urgent jobs miss deadlines. Classic green data-center schedulers handle solar but not grid carbon. These gaps lead to our three research questions.");
 
-// 4 ---------------- related work
-s = slideOf("CONTENT", "Introduction");
-s.addText("Related work: at most two of three signals", { placeholder: "title" });
-const head = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 } } });
-const rw = [
-  ["Beloglazov et al. 2012", "energy only (consolidation)", "yes", "CloudSim"],
-  ["GreenSlot / GreenHadoop 2011–12", "on-site solar", "yes", "prototype"],
-  ["Liu et al. 2012", "renewables + cooling", "yes", "trace optimization"],
-  ["Wiesner et al. 2021", "grid CI forecast", "not modelled", "trace simulation"],
-  ["Google CICS 2023", "grid CI forecast", "cluster", "production"],
-  ["CarbonScaler 2023", "grid CI", "elastic", "prototype"],
-  ["RECAS (ours)", "grid CI + on-site solar", "per 15-min slot", "CloudSim Plus"],
-];
-s.addTable([[head("Work"), head("Signal used"), head("Capacity"), head("Evaluation")]].concat(
-  rw.map((r, i) => r.map((c) => ({ text: c, options: { bold: i === rw.length - 1, color: i === rw.length - 1 ? C.accent1 : C.text1,
-    fill: { color: i % 2 ? C.background2 : C.background1 } } })))),
-  { x: 0.5, y: 1.1, w: 9, colW: [2.9, 2.6, 1.6, 1.9], fontSize: 13, rowH: 0.42, border: { type: "none" }, valign: "middle", objectName: "Related work table" });
-s.addNotes("Energy-aware CloudSim work such as Beloglazov consolidates VMs but treats every kilowatt-hour as equal. GreenSlot and GreenHadoop use on-site solar. Wiesner et al. and Google's CICS use grid carbon intensity. Sukprasert et al., not in the table, show the limits of shifting. RECAS combines grid carbon intensity, on-site solar and capacity in one scheduler, in an open CloudSim Plus implementation.");
-
-// 5 ---------------- RECAS idea
-sec("Design");
-s = slideOf("CONTENT", "Design");
-s.addText("RECAS: start where extra grid carbon is lowest", { placeholder: "title" });
-img(s, "fig_recas_example.png", 0.9, 0.98, 8.2, "RECAS decision for a real job");
-txt(s, [
-  { text: "cost(s) = Σ ΔGrid energy × forecast CI", options: { bold: true, color: C.text2 } },
-  { text: `   ·   real job #${N.ex_job}: greedy ${N.ex_greedy_start} → ${N.ex_greedy_g} g, RECAS ${N.ex_recas_start} → ${N.ex_recas_g} g` },
-], { x: 0.6, y: 4.95, w: 8.8, h: 0.3, fontSize: 13 });
-s.addNotes(`This is one real decision from our California simulation: job ${N.ex_job}, ${N.ex_cores} cores, ${N.ex_duration_min} minutes. Panel 1: grid-greedy picks the lowest carbon-intensity window, starting at ${N.ex_greedy_start}. Panel 2: but jobs that arrived earlier have already planned most of the solar around that time. Panel 3: RECAS computes the job's marginal carbon for every possible start, meaning how much extra grid energy the data center would draw because of this job, times the forecast carbon intensity. At ${N.ex_recas_start} unused solar covers the job, so the cost is ${N.ex_recas_g} grams instead of ${N.ex_greedy_g}. RECAS also skips slots that would use more than 90 percent of cores, keeping headroom for urgent jobs.`);
-
 // ---------------- RECAS step by step
+sec("Design");
 s = slideOf("CONTENT", "Design");
 s.addText("How RECAS decides, step by step", { placeholder: "title" });
 const flow = [
@@ -192,29 +183,54 @@ txt(s, "\"When does this job add least carbon?\"", { x: 5.3, y: 4.02, w: 4.1, h:
 txt(s, "The answer changes as solar and cores get used up, so jobs spread out.", { x: 5.3, y: 4.5, w: 4.0, h: 0.5, fontSize: 12 });
 s.addNotes("RECAS handles each job when it arrives. Step one: an urgent job starts immediately. Step two: for a deferrable job, RECAS lists every possible start time, 15 minutes apart, up to the latest start that still meets the deadline. Step three: for each option it computes the marginal carbon: the extra grid energy the data center would draw because of this job, multiplied by the forecast carbon intensity. Slots that would use more than 90 percent of the cores are skipped, which keeps headroom for urgent jobs. Step four: it picks the cheapest start and reserves the job's cores in its planning calendar, so the next job sees them. The key difference from grid-greedy is the question. Greedy asks when the grid is cleanest, which has the same answer for every job. RECAS asks when this job adds the least carbon in this data center, and that answer changes as solar and capacity are used up.");
 
-// ---------------- the four policies
+// 5 ---------------- RECAS idea
 s = slideOf("CONTENT", "Design");
-s.addText("Four policies, each adding one idea", { placeholder: "title" });
-const ph = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 } } });
-const polRows = [
-  ["FIFO", "on arrival", "spread over all hosts", "stay on", "the starting point"],
-  ["Energy-aware", "on arrival", "first-fit (pack)", "sleep", "+ consolidation"],
-  ["Grid-greedy", "lowest forecast grid CI", "first-fit (pack)", "sleep", "+ shifting in time"],
-  ["RECAS (ours)", "lowest marginal carbon, ≤ 90 % of cores", "first-fit (pack)", "sleep", "+ on-site solar and capacity"],
-];
-s.addTable([[ph("Policy"), ph("When a deferrable job starts"), ph("Placement"), ph("Idle hosts"), ph("What it adds")]].concat(
-  polRows.map((r, i) => r.map((c, j) => ({ text: c, options: { bold: j === 0 || i === 3, color: i === 3 ? C.accent1 : C.text1,
-    fill: { color: i % 2 ? C.background2 : C.background1 } } })))),
-  { x: 0.5, y: 1.1, w: 9, colW: [1.55, 2.6, 1.75, 1.1, 2.0], fontSize: 13, rowH: 0.55, border: { type: "none" }, valign: "middle", objectName: "Policy table" });
-card(s, 0.5, 4.05, 9, 0.95, "Ablation note card");
+s.addText("RECAS: start where extra grid carbon is lowest", { placeholder: "title" });
+img(s, "fig_recas_example.png", 0.9, 0.98, 8.2, "RECAS decision for a real job");
 txt(s, [
-  { text: "Why this chain: ", options: { bold: true, color: C.text2 } },
-  { text: "each step changes one thing, so the difference between two neighbours shows what that one idea is worth. Urgent jobs always start on arrival in every policy." },
-], { x: 0.7, y: 4.17, w: 8.6, h: 0.75, fontSize: 13 });
-s.addNotes("We compare four policies, and each one adds exactly one idea to the previous one. FIFO runs every job on arrival, spreads jobs over all hosts and leaves idle hosts on. Energy-aware also runs on arrival but packs jobs onto few hosts and lets idle hosts sleep; this is the classic energy-saving approach. Grid-greedy adds shifting in time: each deferrable job moves to the window with the lowest forecast grid carbon intensity. RECAS adds on-site solar and capacity awareness. Because each step changes one thing, the gap between neighbours tells us how much consolidation, time shifting, and solar and capacity awareness are each worth.");
+  { text: "cost(s) = Σ ΔGrid energy × forecast CI", options: { bold: true, color: C.text2 } },
+  { text: `   ·   real job #${N.ex_job}: greedy ${N.ex_greedy_start} → ${N.ex_greedy_g} g, RECAS ${N.ex_recas_start} → ${N.ex_recas_g} g` },
+], { x: 0.6, y: 4.95, w: 8.8, h: 0.3, fontSize: 13 });
+s.addNotes(`This is one real decision from our California simulation: job ${N.ex_job}, ${N.ex_cores} cores, ${N.ex_duration_min} minutes. Panel 1: grid-greedy picks the lowest carbon-intensity window, starting at ${N.ex_greedy_start}. Panel 2: but jobs that arrived earlier have already planned most of the solar around that time. Panel 3: RECAS computes the job's marginal carbon for every possible start, meaning how much extra grid energy the data center would draw because of this job, times the forecast carbon intensity. At ${N.ex_recas_start} unused solar covers the job, so the cost is ${N.ex_recas_g} grams instead of ${N.ex_greedy_g}. RECAS also skips slots that would use more than 90 percent of cores, keeping headroom for urgent jobs.`);
+
+// 6 ---------------- architecture
+s = slideOf("CONTENT", "Design");
+s.addText("System architecture", { placeholder: "title" });
+img(s, "fig_architecture.png", 0.4, 1.0, 6.0, "Architecture diagram");
+const steps = [
+  ["1", "Signal & workload", "real 2020 CI + solar, real Alibaba jobs"],
+  ["2", "Planning", "policy picks start time from forecasts"],
+  ["3", "Execution", "CloudSim Plus runs the jobs on hosts"],
+  ["4", "Measurement", "meter charges actual CI per interval"],
+];
+steps.forEach(([n, h, b], i) => {
+  const y = 1.05 + i * 1.03;
+  badge(s, 6.9, y, n, C.accent4, "Step badge " + n);
+  txt(s, h, { x: 7.5, y: y - 0.02, w: 2.1, h: 0.32, fontSize: 14, bold: true, color: C.text2 });
+  txt(s, b, { x: 7.5, y: y + 0.3, w: 2.1, h: 0.62, fontSize: 12 });
+});
+s.addNotes(`The architecture has four parts. One: real 2020 carbon-intensity and solar data for Germany, Great Britain, France and California, and real jobs from the Alibaba 2018 cluster trace, ${N.trace_kept} jobs, of which each run samples about ${N.jobs_per_week} per week. Two: the scheduler, which only sees forecasts, dashed arrows, and decides a start time for each job in arrival order. Three: CloudSim Plus executes the jobs through our CarbonAwareBroker on hosts with a linear power model. Four: the CarbonMeter charges the actual carbon intensity, so forecast errors show up in the results. ExperimentRunner repeats this ${N.runs_total} times.`);
+
+// ---------------- inside CloudSim Plus
+s = slideOf("CONTENT", "Design");
+s.addText("How it runs inside CloudSim Plus", { placeholder: "title" });
+img(s, "fig_sequence.png", 0.4, 1.05, 5.7, "Sequence diagram");
+const impl = [
+  ["CarbonAwareBroker", "extends DatacenterBrokerSimple; releases each job at its start time, first-fit placement, queue when full"],
+  ["CarbonMeter", "on every start/finish: power × PUE − solar, × CI, split per hour"],
+  ["Validated", `independent Python re-implementation reproduces ${N.valid_match_min} % of decisions and all energy and carbon`],
+];
+impl.forEach(([h, b], i) => {
+  const y = 1.05 + i * 1.3;
+  card(s, 6.35, y, 3.15, 1.15, "Implementation card " + (i + 1));
+  txt(s, h, { x: 6.5, y: y + 0.1, w: 2.9, h: 0.3, fontSize: 14, bold: true, color: C.accent4 });
+  txt(s, b, { x: 6.5, y: y + 0.42, w: 2.9, h: 0.7, fontSize: 12 });
+});
+s.addNotes(`Inside CloudSim Plus, our broker schedules a custom JOB_RELEASE event at each planned start. When it fires, the job is placed on the first host with enough free cores; if none, it waits in a queue that is retried whenever a job finishes. Each job is a Cloudlet. The Cloudlet start and finish events drive the CarbonMeter. To make sure the algorithms are correct, we re-implemented both shifting policies and the accounting independently in Python: they reproduce ${N.valid_match_min} percent of the planned start times and all hourly energy and carbon. The ${N.runs_total} simulations run in ${N.run_seconds} seconds.`);
 
 // ---------------- pipeline (native shapes)
-s = slideOf("CONTENT", "Design");
+sec("Evaluation");
+s = slideOf("CONTENT", "Evaluation");
 s.addText("The pipeline: from real data to results", { placeholder: "title" });
 const pipeRows = [
   ["Real data", "what goes in", C.accent6, [
@@ -253,45 +269,7 @@ pipeRows.forEach(([rowName, rowSub, col, stages], r) => {
 });
 s.addNotes(`This is the whole pipeline, and every stage is a script in our repository. Top row, the inputs: real grid data for 2020 and the real Alibaba job trace with ${N.trace_tasks} million task records. A preparation step turns them into hourly series and a list of ${N.trace_kept} jobs. Middle row, repeated for each of the ${N.runs_total} runs: we sample about ${N.jobs_per_week} real jobs, the policy plans each start time using only forecasts, CloudSim Plus executes the jobs on 10 hosts, and the carbon meter measures energy and carbon using the actual grid values. Bottom row, the evidence: an independent re-implementation checks the simulator and reproduces ${N.valid_match_min} percent of the decisions, then scripts produce every figure, table and number, so nothing in the report or these slides is typed by hand.`);
 
-// 6 ---------------- architecture
-s = slideOf("CONTENT", "Design");
-s.addText("System architecture", { placeholder: "title" });
-img(s, "fig_architecture.png", 0.4, 1.0, 6.0, "Architecture diagram");
-const steps = [
-  ["1", "Signal & workload", "real 2020 CI + solar, real Alibaba jobs"],
-  ["2", "Planning", "policy picks start time from forecasts"],
-  ["3", "Execution", "CloudSim Plus runs the jobs on hosts"],
-  ["4", "Measurement", "meter charges actual CI per interval"],
-];
-steps.forEach(([n, h, b], i) => {
-  const y = 1.05 + i * 1.03;
-  badge(s, 6.9, y, n, C.accent4, "Step badge " + n);
-  txt(s, h, { x: 7.5, y: y - 0.02, w: 2.1, h: 0.32, fontSize: 14, bold: true, color: C.text2 });
-  txt(s, b, { x: 7.5, y: y + 0.3, w: 2.1, h: 0.62, fontSize: 12 });
-});
-s.addNotes(`The architecture has four parts. One: real 2020 carbon-intensity and solar data for Germany, Great Britain, France and California, and real jobs from the Alibaba 2018 cluster trace, ${N.trace_kept} jobs, of which each run samples about ${N.jobs_per_week} per week. Two: the scheduler, which only sees forecasts, dashed arrows, and decides a start time for each job in arrival order. Three: CloudSim Plus executes the jobs through our CarbonAwareBroker on hosts with a linear power model. Four: the CarbonMeter charges the actual carbon intensity, so forecast errors show up in the results. ExperimentRunner repeats this ${N.runs_total} times.`);
-
-// ---------------- backup slide, appended after the conclusion
-const backupSlide = () => {
-s = slideOf("CONTENT", "Backup");
-s.addText("Backup: how it runs inside CloudSim Plus", { placeholder: "title" });
-img(s, "fig_sequence.png", 0.4, 1.05, 5.7, "Sequence diagram");
-const impl = [
-  ["CarbonAwareBroker", "extends DatacenterBrokerSimple; releases each job at its start time, first-fit placement, queue when full"],
-  ["CarbonMeter", "on every start/finish: power × PUE − solar, × CI, split per hour"],
-  ["Validated", `independent Python re-implementation reproduces ${N.valid_match_min} % of decisions and all energy and carbon`],
-];
-impl.forEach(([h, b], i) => {
-  const y = 1.05 + i * 1.3;
-  card(s, 6.35, y, 3.15, 1.15, "Implementation card " + (i + 1));
-  txt(s, h, { x: 6.5, y: y + 0.1, w: 2.9, h: 0.3, fontSize: 14, bold: true, color: C.accent4 });
-  txt(s, b, { x: 6.5, y: y + 0.42, w: 2.9, h: 0.7, fontSize: 12 });
-});
-s.addNotes(`Inside CloudSim Plus, our broker schedules a custom JOB_RELEASE event at each planned start. When it fires, the job is placed on the first host with enough free cores; if none, it waits in a queue that is retried whenever a job finishes. Each job is a Cloudlet. The Cloudlet start and finish events drive the CarbonMeter. To make sure the algorithms are correct, we re-implemented both shifting policies and the accounting independently in Python: they reproduce ${N.valid_match_min} percent of the planned start times and all hourly energy and carbon. The ${N.runs_total} simulations run in ${N.run_seconds} seconds.`);
-};
-
 // 8 ---------------- setup
-sec("Evaluation");
 s = slideOf("CONTENT", "Evaluation");
 s.addText("Experimental setup", { placeholder: "title" });
 img(s, "fig_ci_week.png", 0.4, 1.0, 5.6, "Carbon intensity of four regions");
@@ -300,7 +278,7 @@ const params = [
   ["Data center", "10 hosts × 32 cores, 140–350 W, sleep 10 W, PUE 1.2, on-site PV 50 % of IT peak"],
   ["Real workload", `Alibaba 2018 trace: ${N.trace_kept} jobs (${N.trace_work_kept} % of the CPU work)`],
   ["Per run", `≈ ${N.jobs_per_week} jobs sampled (50 % load); 60 % deferrable, 12 h slack`],
-  ["Policies", "FIFO · Energy-aware · Grid-greedy · RECAS"],
+  ["Metrics", "kgCO₂, facility kWh, waiting delay, missed deadlines (all and urgent jobs)"],
   ["Runs", `${N.runs_total}: 10 random weeks × 4 regions, sweeps of slack, σ, load, PV`],
 ];
 params.forEach(([k, v], i) => {
@@ -309,10 +287,31 @@ params.forEach(([k, v], i) => {
   txt(s, v, { x: 6.3, y: y + 0.28, w: 3.2, h: 0.5, fontSize: 12 });
 });
 txt(s, [
-  { text: "Baseline chain: ", options: { bold: true } },
-  { text: "FIFO → Energy-aware isolates consolidation; Energy-aware → Grid-greedy isolates shifting; Grid-greedy → RECAS isolates solar + capacity awareness" },
+  { text: "Mean grid CI in 2020: ", options: { bold: true } },
+  { text: `Germany ${N.ci_mean_DE}, Great Britain ${N.ci_mean_GB}, France ${N.ci_mean_FR}, California ${N.ci_mean_CA} gCO₂/kWh. Daily swing: ${N.ci_range_DE}, ${N.ci_range_GB}, ${N.ci_range_FR}, ${N.ci_range_CA} g/kWh.` },
 ], { x: 0.4, y: 4.05, w: 5.6, h: 0.95, fontSize: 13 });
 s.addNotes(`We use real hourly carbon-intensity and solar data from 2020 for four regions with very different grids. The jobs are real: from Alibaba's 2018 production cluster trace we keep ${N.trace_kept} jobs that run between 5 minutes and 24 hours, which is ${N.trace_work_kept} percent of the CPU work. Each run samples about ${N.jobs_per_week} of them, keeping their real arrival times, durations and core counts. The trace has no deadlines, so like other studies we mark 60 percent as deferrable with 12 hours of slack. All policies see the same week and the same jobs.`);
+
+// ---------------- the four policies
+s = slideOf("CONTENT", "Evaluation");
+s.addText("Four policies, each adding one idea", { placeholder: "title" });
+const ph = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 } } });
+const polRows = [
+  ["FIFO", "on arrival", "spread over all hosts", "stay on", "the starting point"],
+  ["Energy-aware", "on arrival", "first-fit (pack)", "sleep", "+ consolidation"],
+  ["Grid-greedy", "lowest forecast grid CI", "first-fit (pack)", "sleep", "+ shifting in time"],
+  ["RECAS (ours)", "lowest marginal carbon, ≤ 90 % of cores", "first-fit (pack)", "sleep", "+ on-site solar and capacity"],
+];
+s.addTable([[ph("Policy"), ph("When a deferrable job starts"), ph("Placement"), ph("Idle hosts"), ph("What it adds")]].concat(
+  polRows.map((r, i) => r.map((c, j) => ({ text: c, options: { bold: j === 0 || i === 3, color: i === 3 ? C.accent1 : C.text1,
+    fill: { color: i % 2 ? C.background2 : C.background1 } } })))),
+  { x: 0.5, y: 1.1, w: 9, colW: [1.55, 2.6, 1.75, 1.1, 2.0], fontSize: 13, rowH: 0.55, border: { type: "none" }, valign: "middle", objectName: "Policy table" });
+card(s, 0.5, 4.05, 9, 0.95, "Ablation note card");
+txt(s, [
+  { text: "Why this chain: ", options: { bold: true, color: C.text2 } },
+  { text: "each step changes one thing, so the difference between two neighbours shows what that one idea is worth. Urgent jobs always start on arrival in every policy." },
+], { x: 0.7, y: 4.17, w: 8.6, h: 0.75, fontSize: 13 });
+s.addNotes("We compare four policies, and each one adds exactly one idea to the previous one. FIFO runs every job on arrival, spreads jobs over all hosts and leaves idle hosts on. Energy-aware also runs on arrival but packs jobs onto few hosts and lets idle hosts sleep; this is the classic energy-saving approach. Grid-greedy adds shifting in time: each deferrable job moves to the window with the lowest forecast grid carbon intensity. RECAS adds on-site solar and capacity awareness. Because each step changes one thing, the gap between neighbours tells us how much consolidation, time shifting, and solar and capacity awareness are each worth.");
 
 // 9 ---------------- main results (native chart)
 s = slideOf("CONTENT", "Evaluation");
@@ -405,8 +404,6 @@ s.addText([
 ], { placeholder: "body" });
 s.addNotes(`To conclude: with real grid data and real Alibaba jobs, RECAS cuts emissions by ${N.recas_vs_fifo_min} to ${N.recas_vs_fifo_max} percent compared with FIFO and by ${N.recas_vs_ea_min} to ${N.recas_vs_ea_max} percent compared with an energy-aware baseline, emits within ${N.recas_minus_greedy_max} percent of greedy carbon-aware shifting, and misses ${N.ratio_miss_greedy} times fewer deadlines. Future work: adapt the headroom to load, use realistic forecasts, allow jobs to pause and resume, add batteries, and combine time and location shifting. Thank you; we are happy to take questions.`);
 
-sec("Backup");
-backupSlide();
 
 (async () => {
   await pres.writeFile({ fileName: OUT });
